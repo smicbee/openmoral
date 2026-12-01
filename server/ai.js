@@ -287,7 +287,8 @@ export const ACTIONS = {
   summarize: { items: 1, shape: '{"summary": "text"}', schema: obj({ summary: STR(3000) }, ['summary']),
     task: (i) => `Summarize the key points of the board items ${i.hint === 'detailed' ? 'in a detailed paragraph (5–8 sentences)' : 'concisely (2–4 sentences)'}.` },
   mindmap: { items: 1, shape: '{"children": [{"text": "branch", "children": ["sub idea", "..."]}]}', schema: obj({ children: list(obj({ text: STR(120), children: list({ ...STR(120), drop: true }, 6, 0) }, ['text']), 10) }, ['children']), wrap: 'children',
-    task: (i) => `The first board item is a mind-map node; further items are its path to the central topic and its existing children. Suggest ${i.count} new child branches for the node (not repeating existing children). ${i.hint === 'deep' ? 'Give every branch 2–3 sub-ideas.' : 'Do not add sub-ideas (empty children lists).'} Use very short labels (1–5 words).` },
+    task: (i) => { const path = i.items.filter((x) => i.mmPath?.has(x.id)).map((x) => `[${x.n}]`), kids = i.items.filter((x) => i.mmKids?.has(x.id)).map((x) => `[${x.n}]`);
+      return `Item [1] is a node of a mind map.${path.length ? ` Items ${path.join(', ')} are its parent path up to the central topic (context only).` : ' It is the central topic.'}${kids.length ? ` Items ${kids.join(', ')} are its existing child branches.` : ''} Suggest ${i.count} NEW, distinct child branches that elaborate item [1]. Never repeat item [1], its path or existing branches. ${i.hint === 'deep' ? 'Give every branch 2–3 sub-ideas.' : 'Do not add sub-ideas (empty children lists).'} Use very short labels (1–5 words).`; } },
   diagram: { prompt: true, shape: '{"nodes": [{"id": "n1", "label": "text", "type": "start|step|decision|end"}], "edges": [{"from": "n1", "to": "n2", "label": ""}]}',
     schema: obj({ nodes: list(obj({ id: STR(40), label: STR(120), type: { type: 'string', enum: ['start', 'step', 'decision', 'end'] } }, ['id', 'label']), 30, 2), edges: list(obj({ from: STR(40), to: STR(40), label: { type: 'string', max: 60 } }, ['from', 'to']), 60, 1) }, ['nodes', 'edges']),
     task: () => 'Create a flow chart for the process described below: start node(s), steps, decisions (with labelled outgoing edges such as "yes"/"no") and end node(s). Use short labels (max. 8 words). Typically 4–14 nodes.' },
@@ -361,7 +362,12 @@ export function postProcess(action, r, input) {
       if (clusters.length < 1) throw new AiError('invalid-shape', 'The model returned no clusters.'); return { clusters };
     }
     case 'summarize': return { summary: r.summary };
-    case 'mindmap': return { node: input.items[0].id, children: r.children.slice(0, input.count).map((c) => ({ text: c.text, children: input.hint === 'deep' ? (c.children || []).slice(0, 4) : [] })) };
+    case 'mindmap': {
+      const known = new Set(input.items.map((it) => it.text.toLowerCase().trim())); const children = [];
+      for (const c of r.children) { const k = c.text.toLowerCase().trim(); if (known.has(k)) continue; known.add(k); children.push({ text: c.text, children: input.hint === 'deep' ? (c.children || []).filter((s) => s.toLowerCase().trim() !== k).slice(0, 4) : [] }); }
+      if (children.length < Math.min(2, input.count)) throw new AiError('invalid-shape', `return ${input.count} new branches that differ from item [1] and the existing branches`);
+      return { node: input.items[0].id, children: children.slice(0, input.count) };
+    }
     case 'diagram': {
       const ids = new Set(); const nodes = []; for (const n of r.nodes) if (!ids.has(n.id)) { ids.add(n.id); nodes.push({ id: n.id, label: n.label, type: n.type || 'step' }); }
       const edges = r.edges.filter((e) => ids.has(e.from) && ids.has(e.to) && e.from !== e.to).map((e) => ({ from: e.from, to: e.to, label: e.label || '' }));
@@ -433,7 +439,13 @@ export function mountAi(app, { auth, adminOnly, need, RANK }) {
     const s = getSettings(); let input;
     try { const action = String(req.body?.action || ''); input = normalizeInput(action, req.body || {}, s.maxInputChars); input.action = action;
       input.items = loadItems(req.mural.id, req.user.id, input.ids, s.maxInputChars);
-      if (action === 'mindmap') { const first = J(db.prepare('SELECT data FROM objects WHERE mural_id=? AND id=?').get(req.mural.id, input.ids[0])?.data, null); if (!first || !first.mm || first.type !== 'shape') throw new AiError('invalid', 'Select a mind-map node.', 400); if (input.items[0]?.id !== first.id) throw new AiError('invalid', 'Give the mind-map node a label first.', 400); }
+      if (action === 'mindmap') { // context is taken from the stored map (path to the root + existing children), not from client ids
+        const first = J(db.prepare('SELECT data FROM objects WHERE mural_id=? AND id=?').get(req.mural.id, input.ids[0])?.data, null); if (!first || !first.mm || first.type !== 'shape') throw new AiError('invalid', 'Select a mind-map node.', 400);
+        const nodes = new Map(db.prepare('SELECT data FROM objects WHERE mural_id=?').all(req.mural.id).map((x) => J(x.data, null)).filter((o) => o && o.mm && o.type === 'shape' && (!o.priv || o.priv === req.user.id)).map((o) => [o.id, o]));
+        const path = []; for (let p = nodes.get(first.mmParent), g = 0; p && g < 20; p = nodes.get(p.mmParent), g++) path.push(p.id);
+        const kids = [...nodes.values()].filter((o) => o.mmParent === first.id).map((o) => o.id);
+        input.items = loadItems(req.mural.id, req.user.id, [first.id, ...path, ...kids], s.maxInputChars); input.mmPath = new Set(path); input.mmKids = new Set(kids);
+        if (input.items[0]?.id !== first.id) throw new AiError('invalid', 'Give the mind-map node a label first.', 400); }
       const minItems = ACTIONS[action].items || 0; if (input.items.length < minItems) throw new AiError('invalid', minItems > 1 ? `Select at least ${minItems} objects with text.` : 'Select objects with text first.', 400);
     } catch (e) { return fail(res, e); }
     const q = takeQuota(req.user.id, s); if (q) return res.status(429).json({ error: q, code: 'rate-limit' });
