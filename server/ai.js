@@ -363,8 +363,10 @@ export function postProcess(action, r, input) {
     }
     case 'summarize': return { summary: r.summary };
     case 'mindmap': {
-      const known = new Set(input.items.map((it) => it.text.toLowerCase().trim())); const children = [];
-      for (const c of r.children) { const k = c.text.toLowerCase().trim(); if (known.has(k)) continue; known.add(k); children.push({ text: c.text, children: input.hint === 'deep' ? (c.children || []).filter((s) => s.toLowerCase().trim() !== k).slice(0, 4) : [] }); }
+      const known = new Set(input.items.map((it) => it.text.toLowerCase().trim())); const children = []; const self = input.items[0].text.toLowerCase().trim();
+      // some models nest the new branches under a copy of the node itself – unwrap them
+      const list = r.children.flatMap((c) => (c.text.toLowerCase().trim() === self && c.children?.length ? c.children.map((t) => ({ text: t, children: [] })) : [c]));
+      for (const c of list) { const k = c.text.toLowerCase().trim(); if (known.has(k)) continue; known.add(k); children.push({ text: c.text, children: input.hint === 'deep' ? (c.children || []).filter((s) => s.toLowerCase().trim() !== k).slice(0, 4) : [] }); }
       if (children.length < Math.min(2, input.count)) throw new AiError('invalid-shape', `return ${input.count} new branches that differ from item [1] and the existing branches`);
       return { node: input.items[0].id, children: children.slice(0, input.count) };
     }

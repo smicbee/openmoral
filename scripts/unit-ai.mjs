@@ -125,6 +125,7 @@ try {
     { op: 'add', obj: { id: 'root', type: 'shape', shape: 'rounded', mm: 'root', mmRoot: 'root', mmDepth: 0, x: 0, y: 400, w: 220, h: 72, text: 'Product launch', z: 20 } },
     { op: 'add', obj: { id: 'emptyroot', type: 'shape', shape: 'rounded', mm: 'root', mmRoot: 'emptyroot', mmDepth: 0, x: 0, y: 700, w: 220, h: 72, text: '', z: 21 } },
     { op: 'add', obj: { id: 'echoroot', type: 'shape', shape: 'rounded', mm: 'root', mmRoot: 'echoroot', mmDepth: 0, x: 0, y: 1000, w: 220, h: 72, text: 'Echo root', z: 22 } },
+    { op: 'add', obj: { id: 'wraproot', type: 'shape', shape: 'rounded', mm: 'root', mmRoot: 'wraproot', mmDepth: 0, x: 0, y: 1300, w: 220, h: 72, text: 'Wrap root', z: 24 } },
     { op: 'add', obj: { id: 'echokid', type: 'shape', shape: 'rounded', mm: 'node', mmParent: 'echoroot', mmRoot: 'echoroot', mmDepth: 1, x: 300, y: 1000, w: 180, h: 56, text: 'Branch 1', z: 23 } },
   ]) }));
   await new Promise((r2) => setTimeout(r2, 300)); sock.close();
@@ -140,6 +141,7 @@ try {
   await t('expand mind map', { action: 'mindmap', ids: ['root'], count: 3, hint: 'deep' }, (r3) => r3.node === 'root' && r3.children.length === 3 && r3.children[0].children.length === 2);
   x2 = await t('mind map: echo of the node → retry; existing branch not repeated', { action: 'mindmap', ids: ['echoroot'], count: 3 }, (r3) => r3.children.length === 2 && r3.children.every((c) => c.text !== 'Echo root' && c.text !== 'Branch 1'));
   ok(x2.events.some((e) => e.e === 'progress' && e.d.attempt === 2), 'mind map retry reported');
+  await t('mind map: branches nested under a copy of the node are unwrapped', { action: 'mindmap', ids: ['wraproot'], count: 3 }, (r3) => r3.children.map((c) => c.text).join() === 'Alpha,Beta,Gamma');
   const mmCall = oa.calls.filter((c) => c.path.endsWith('/chat/completions')).map((c) => JSON.stringify(c.body)).find((b) => b.includes('Echo root')); ok(mmCall && /existing child branches/.test(mmCall) && mmCall.includes('Branch 1'), 'mind map prompt names existing branches (read from the stored map)');
   x2 = await A.run(mid, { action: 'mindmap', ids: ['emptyroot'] }); ok(x2.status === 400 && /label/.test(x2.error.error), 'mind map node without label refused');
   x2 = await A.run(mid, { action: 'mindmap', ids: [ids[0]] }); ok(x2.status === 400, 'mind map on non-node refused');
