@@ -194,7 +194,15 @@ export const useE = create<any>((set, get) => ({
     if (!list.length) return; const map: Record<string, string> = {}, gmap: Record<string, string> = {}; list.forEach((o) => (map[o.id] = rid()));
     const b = unionBounds(list.filter((o: any) => o.type !== 'connector'), Object.fromEntries(list.map((o: any) => [o.id, o]))) || { x: 0, y: 0, w: 0, h: 0 };
     const dx = at ? at.x - (b.x + b.w / 2) : offset, dy = at ? at.y - (b.y + b.h / 2) : offset; let z = get().nextZ();
-    const out = list.map((o) => { const n = clone(o); n.id = map[o.id]; n.z = z++; delete n.priv; delete n.flock; if (n.type === 'connector') { for (const k of ['a', 'b']) { if (n[k].id && map[n[k].id]) n[k].id = map[n[k].id]; else if (n[k].id) { n[k] = { x: 0, y: 0 }; } else { n[k].x += dx; n[k].y += dy; } } } else { n.x += dx; n.y += dy; } if (n.grp) n.grp = gmap[n.grp] || (gmap[n.grp] = rid()); return n; });
+    const cur = get().objects; const src = (id: string) => list.find((x) => x.id === id) || cur[id];
+    // mind-map edges need both ends; other connectors whose end was not copied keep a free end where that object was
+    const keep = list.filter((o) => !(o.type === 'connector' && o.mm === 'edge' && !(map[o.a?.id] && map[o.b?.id])));
+    const out = keep.map((o) => { const n = clone(o); n.id = map[o.id]; n.z = z++; delete n.priv; delete n.flock;
+      if (n.type === 'connector') { for (const k of ['a', 'b']) { if (n[k].id && map[n[k].id]) n[k].id = map[n[k].id]; else if (n[k].id) { const s = src(n[k].id); n[k] = s ? { x: s.x + s.w / 2 + dx, y: s.y + s.h / 2 + dy } : { x: b.x + b.w / 2 + dx, y: b.y + b.h / 2 + dy }; } else { n[k].x += dx; n[k].y += dy; } } }
+      else { n.x += dx; n.y += dy; }
+      if (n.mm === 'root' || n.mm === 'node') { if (n.mmParent && map[n.mmParent]) n.mmParent = map[n.mmParent]; else { delete n.mmParent; n.mm = 'root'; n.mmDepth = 0; } } // a copy never points into the original map
+      if (n.grp) n.grp = gmap[n.grp] || (gmap[n.grp] = rid()); return n; });
+    const byId: any = Object.fromEntries(out.map((n) => [n.id, n])); for (const n of out) if (n.mm === 'root' || n.mm === 'node') { let r = n, g = 0; while (r.mmParent && byId[r.mmParent] && g++ < 50) r = byId[r.mmParent]; n.mmRoot = r.id; }
     get().commit(out.map((obj) => ({ op: 'add', obj }))); set({ sel: out.map((o) => o.id) }); return out;
   },
   deleteSel() {
