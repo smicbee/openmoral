@@ -341,12 +341,16 @@ export function buildPrompt(action, input) {
     'Unless the task says otherwise, write in the same language as the user request or, if there is none, as the board content.',
   ].join('\n');
   let user = a.task(input);
-  if (input.items.length) user += '\n\n<board_data>\n' + input.items.map((it) => `[${it.n}] (${it.type}) ${esc(it.text)}`).join('\n') + '\n</board_data>';
+  if (input.items.length) user += '\n\n<board_data>\n' + input.items.map((it) => `[${it.n}] ${esc(it.text).replace(/\n/g, ' / ')}`).join('\n') + '\n</board_data>';
   if (a.prompt) user += '\n\nUser request: ' + input.prompt;
   return { system, user };
 }
+// models sometimes echo the item markers of the prompt ("[3] …") – strip them from generated texts
+export const unecho = (s) => String(s).replace(/^\s*(\[\d+\]\s*)?(\((sticky|text|shape|area|table|connector)\)\s*)?/i, '').trim() || String(s).trim();
+const deepUnecho = (v) => (typeof v === 'string' ? unecho(v) : Array.isArray(v) ? v.map(deepUnecho) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'id' || k === 'from' || k === 'to' ? x : deepUnecho(x)])) : v);
 // maps model output (validated) to the result the editor turns into canvas objects
 export function postProcess(action, r, input) {
+  r = deepUnecho(r);
   const byN = new Map(input.items.map((it) => [it.n, it]));
   switch (action) {
     case 'ideas': case 'similar': { const seen = new Set(input.items.map((i) => i.text.toLowerCase())); const ideas = r.ideas.filter((x) => { const k = x.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, input.count); if (!ideas.length) throw new AiError('invalid-shape', 'The model returned no ideas.'); return { ideas }; }

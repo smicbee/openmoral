@@ -4,7 +4,7 @@
 // non-streaming answers, slow streams (timeouts) and authentication failures.
 import http from 'node:http';
 
-const items = (text) => [...String(text).matchAll(/^\[(\d+)\] \((\w+)\) (.*)$/gm)].map((m) => ({ n: +m[1], type: m[2], text: m[3] }));
+const items = (text) => [...String(text).matchAll(/^\[(\d+)\] (.*)$/gm)].map((m) => ({ n: +m[1], text: m[2] }));
 const num = (re, t, d) => { const m = re.exec(t); return m ? +m[1] : d; };
 export function answer(system, msgs) {
   const task = /Task type: (\w+)/.exec(system)?.[1] || 'unknown'; const user = msgs.find((m) => m.role === 'user')?.content || ''; const it = items(user);
@@ -15,7 +15,7 @@ export function answer(system, msgs) {
     case 'summarize': return retry ? JSON.stringify({ summary: `Summary of ${it.length} items.` }) : 'Sure! The notes are mostly about teamwork.';
     case 'mindmap': { const n = num(/Suggest (\d+)/, user, 3); return JSON.stringify({ children: Array.from({ length: n }, (_, i) => ({ text: `Branch ${i + 1}`, children: ['Sub a', 'Sub b'] })) }); }
     case 'diagram': return 'Result: ' + JSON.stringify({ nodes: [{ id: 's', label: 'Start', type: 'start' }, { id: 'a', label: 'Collect input', type: 'step' }, { id: 'd', label: 'Valid?', type: 'decision' }, { id: 'b', label: 'Fix input', type: 'step' }, { id: 'e', label: 'Done', type: 'end' }], edges: [{ from: 's', to: 'a' }, { from: 'a', to: 'd' }, { from: 'd', to: 'e', label: 'yes' }, { from: 'd', to: 'b', label: 'no' }, { from: 'b', to: 'a' }, { from: 'x', to: 'e' }] });
-    case 'rewrite': return JSON.stringify({ items: it.map((x) => ({ n: x.n, text: 'Rewritten: ' + x.text })) });
+    case 'rewrite': return JSON.stringify({ items: it.map((x) => ({ n: x.n, text: (x.n === 1 ? `[${x.n}] (sticky) ` : '') + 'Rewritten: ' + x.text })) }); // item 1 echoes the prompt marker
     case 'sentiment': return JSON.stringify({ items: it.map((x) => ({ n: x.n, sentiment: ['positive', 'neutral', 'negative'][x.n % 3] })) });
     case 'categorize': { const cats = [...user.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((c) => !c.includes(' ')).slice(0, 4); const use = cats.length ? cats : ['Alpha', 'Beta']; return JSON.stringify({ categories: use, items: it.map((x) => ({ n: x.n, category: use[x.n % use.length] })) }); }
     case 'actions': return JSON.stringify({ actions: [{ text: 'Schedule a follow-up', owner: '' }, { text: 'Share the summary', owner: 'Sam' }] });

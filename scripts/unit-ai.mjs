@@ -29,6 +29,7 @@ ok(x('“smart” {“a”: 5}').a === 5, 'smart quotes repaired');
 throws(() => x('no json here'), 'no JSON → invalid-json', 'invalid-json');
 throws(() => x('<think>{"a":1}'), 'unclosed think only → invalid-json', 'invalid-json');
 ok(ai.stripThinking('<thinking>x</thinking>hello') === 'hello', 'strips <thinking>');
+ok(ai.unecho('[3] (sticky) Fix the docs') === 'Fix the docs' && ai.unecho('(text) Hi') === 'Hi' && ai.unecho('[1]') === '[1]' && ai.unecho('Keep (sticky) inside') === 'Keep (sticky) inside', 'echoed item markers stripped');
 
 console.log('Schema validation');
 const S = ai.ACTIONS;
@@ -138,7 +139,7 @@ try {
   x2 = await A.run(mid, { action: 'mindmap', ids: ['emptyroot'] }); ok(x2.status === 400 && /label/.test(x2.error.error), 'mind map node without label refused');
   x2 = await A.run(mid, { action: 'mindmap', ids: [ids[0]] }); ok(x2.status === 400, 'mind map on non-node refused');
   await t('text → flow chart (invalid edge dropped)', { action: 'diagram', prompt: 'Order process' }, (r3) => r3.nodes.length === 5 && r3.edges.length === 5 && r3.edges.every((e) => e.from !== 'x'));
-  for (const mode of ['rewrite', 'shorten', 'professional', 'fix']) await t(`rewrite mode ${mode}`, { action: 'rewrite', mode, ids: ids.slice(0, 3) }, (r3) => r3.items.length === 3 && r3.items[0].text.startsWith('Rewritten:'));
+  for (const mode of ['rewrite', 'shorten', 'professional', 'fix']) await t(`rewrite mode ${mode} (echoed marker stripped)`, { action: 'rewrite', mode, ids: ids.slice(0, 3) }, (r3) => r3.items.length === 3 && r3.items.every((i) => i.text.startsWith('Rewritten:')));
   await t('translate', { action: 'rewrite', mode: 'translate', language: 'German', ids: ids.slice(0, 2) }, (r3) => r3.items.length === 2);
   ok((await A.run(mid, { action: 'rewrite', mode: 'translate', language: '<script>', ids })).status === 400, 'translate: invalid language refused');
   await t('sentiment', { action: 'sentiment', ids }, (r3) => r3.items.length === 6 && r3.items.every((i) => ['positive', 'neutral', 'negative'].includes(i.sentiment)));
