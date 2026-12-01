@@ -88,7 +88,9 @@ export const useE = create<any>((set, get) => ({
   },
   _drop() { ws?.close(4000, 'test drop'); }, // test hook: simulate a dropped connection
   disconnect() { clearTimeout(reconnectT); const s = ws; ws = null; pending = []; outQ = []; embedToken = ''; s?.close(); },
-  send(m: any) { if (m.t === 'ops') { m = { ...m, n: ++opN }; pending.push({ n: m.n, ops: m.ops }); if (pending.length > 2000) pending = pending.slice(-2000); } if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); },
+  send(m: any) {
+    if (m.t === 'ops' && m.ops.length > 400) { for (let i = 0; i < m.ops.length; i += 400) get().send({ ...m, ops: m.ops.slice(i, i + 400) }); return; } // the server applies ≤ 500 ops per message
+    if (m.t === 'ops') { m = { ...m, n: ++opN }; pending.push({ n: m.n, ops: m.ops }); if (pending.length > 2000) pending = pending.slice(-2000); } if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); },
   onMsg(m: any) {
     const g = get();
     switch (m.t) {
