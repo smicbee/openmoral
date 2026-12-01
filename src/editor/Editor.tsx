@@ -60,7 +60,8 @@ export default function Editor({ id, me }: { id: string; me: any }) {
         if (k === 'd') { e.preventDefault(); duplicate(); return; }
         if (k === 'a') { e.preventDefault(); const all = (Object.values(E.objects) as any[]).filter((o) => e.shiftKey || !(o.locked || o.flock)).map((o) => o.id); E.select(all); return; }
         if (k === 'g') { e.preventDefault(); groupOps(!e.shiftKey); return; } if (k === 'l' && e.shiftKey) { e.preventDefault(); lockOps(!E.sel.every((i: string) => E.objects[i]?.locked)); return; }
-        if (e.key === ']') { e.preventDefault(); layerOps(e.shiftKey ? 'front' : 'forward'); return; } if (e.key === '[') { e.preventDefault(); layerOps(e.shiftKey ? 'back' : 'backward'); return; }
+        // by physical key: with Shift the character is '}' / '{' on US layouts, and other layouts have no bracket key at all
+        if (e.code === 'BracketRight' || e.key === ']' || e.key === '}') { e.preventDefault(); layerOps(e.shiftKey ? 'front' : 'forward'); return; } if (e.code === 'BracketLeft' || e.key === '[' || e.key === '{') { e.preventDefault(); layerOps(e.shiftKey ? 'back' : 'backward'); return; }
         if (k === 'f') { e.preventDefault(); setFind(true); return; } if (k === '0') { e.preventDefault(); E.fitAll(); return; }
         if (k === 'k') { e.preventDefault(); setModal('palette'); return; } return;
       }
