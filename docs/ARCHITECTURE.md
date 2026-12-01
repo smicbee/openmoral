@@ -13,6 +13,7 @@ browser (React 19, Zustand, Vite)  --HTTPS-->  reverse proxy  -->  node server/i
 - `db.js` – SQLite schema and helpers (`node:sqlite`, WAL mode). Database `openmoral.db`, uploads in `uploads/`, avatars in `avatars/`, all below `DATA_DIR`.
 - `sanitize.js` – server-side validation of object fields and rich-text HTML (allow-list; covered by `scripts/unit-sanitize.mjs`).
 - `templates.js` – built-in board templates.
+- `ai.js` – optional AI assist: provider registry (API keys AES-256-GCM encrypted), outbound calls to OpenAI-compatible or Anthropic endpoints with SSRF guard, prompt building, JSON extraction/validation, quotas; streams progress to the editor as Server-Sent Events (see [AI.md](AI.md)).
 
 ## Client (`src/`)
 - `pages/` – login/invite, dashboard (rooms, templates, trash, search), admin.
@@ -26,6 +27,7 @@ JSON messages over WebSocket: `join`, `snapshot`, `ops` (set/add/delete operatio
 - Registration only through invitation links (no open sign-up).
 - State-changing requests require a same-origin `Origin` and the `x-openmoral` header; WebSocket upgrades check `Origin` as well.
 - Link sharing (view/edit) for visitors without an account; links can be disabled or regenerated.
+- AI requests are proxied by the server (keys never reach browsers), limited to users with edit rights, rate-limited, and their results are applied by the editor as normal, sanitised edits after a local preview.
 - Object fields and uploads are validated on the server; the app serves with `nosniff` and `X-Frame-Options: SAMEORIGIN` (embeds use a dedicated read-only route).
 
 ## Configuration

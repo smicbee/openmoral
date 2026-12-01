@@ -15,4 +15,5 @@
 | Export | PNG, PDF, SVG, PPTX, HTML website (ZIP), sticky notes CSV, JSON backup | ✅ |
 | Templates | 15 built-in (Brainstorm, Retrospective, Kanban, Business Model Canvas, Empathy Map, Journey Map, Mind Map, SWOT, …) and publish-as-template | ✅ |
 | Admin | User management, invitation links | ✅ |
-| Not included | Third-party integrations (Slack, Jira, …), GIF search, AI features, SSO/SCIM, billing | ❌ |
+| AI assist (optional, off by default) | Generate ideas, more like these, cluster by topic, summarize, expand mind map, text → flow chart, generate board, rewrite / shorten / fix spelling / translate, sentiment and categories, action items – with preview, accept/discard and one-step undo; any OpenAI-compatible API or Anthropic; see [AI.md](AI.md) | ✅ |
+| Not included | Third-party integrations (Slack, Jira, …), GIF search, built-in AI provider, SSO/SCIM, billing | ❌ |

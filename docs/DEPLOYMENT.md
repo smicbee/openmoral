@@ -42,4 +42,7 @@ docker compose exec openmoral cat /data/admin-credentials.txt   # first start on
 ```
 
 ## Backups
-Stop the service (or use SQLite's online backup) and copy `DATA_DIR` (`openmoral.db*`, `uploads/`, `avatars/`).
+Stop the service (or use SQLite's online backup) and copy `DATA_DIR` (`openmoral.db*`, `uploads/`, `avatars/`, and `ai-secret.key` if you use AI assist without `AI_SECRET_KEY`).
+
+## AI assist
+Optional and off by default; see [AI.md](AI.md). For nginx, disable proxy buffering so progress streams (`proxy_buffering off;`).

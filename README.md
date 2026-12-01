@@ -14,7 +14,8 @@
 - 15 built-in templates (retrospective, kanban, business model canvas, SWOT, mind map, …) and publish-as-template
 - Sharing with roles (owner, facilitator, member, viewer), invite links, view/edit link access for visitors, read-only embeds
 - Export as PNG, PDF, SVG, PowerPoint, HTML website (ZIP), CSV and JSON backup
-- Single Node.js process, SQLite storage, no external services
+- Optional **AI assist** with your own model endpoint (any OpenAI-compatible API such as Ollama, LM Studio, vLLM, OpenRouter, OpenAI – or Anthropic): ideas, clustering, summaries, flow charts, rewriting, translation and more, always previewed and undoable – see [docs/AI.md](docs/AI.md)
+- Single Node.js process, SQLite storage, no external services required
 
 See [docs/FEATURES.md](docs/FEATURES.md) for the full matrix and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 

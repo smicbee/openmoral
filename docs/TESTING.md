@@ -5,6 +5,7 @@
 npm ci
 npm run build
 npm run test:unit      # server/sanitize.js
+npm run test:ai        # AI assist: units + real server against mock OpenAI-compatible and Anthropic endpoints (offline)
 ```
 
 ## End-to-end suites (Playwright, against a running instance)
@@ -23,6 +24,13 @@ ADMIN_FILE=/tmp/owner.txt node scripts/e2e-multiuser.mjs  # 8 concurrent browser
 node scripts/e2e-persist.mjs prepare ; <restart the server> ; node scripts/e2e-persist.mjs verify
 node scripts/testenv.mjs teardown                         # deletes all *@example.invalid accounts
 ```
+AI assist against a real model (registers the provider through the admin UI, runs every AI function, removes the provider again; needs an admin test account):
+```bash
+node scripts/testenv.mjs setup /tmp/admin.txt --admin
+ADMIN_FILE=/tmp/admin.txt AI_BASE_URL=http://<host>:11434/v1 AI_MODEL=<model> AI_EXTRA='{"reasoning_effort":"none"}' node scripts/e2e-ai.mjs
+```
+Without a model at hand, start `node scripts/ai-mock.mjs openai 3078` and use `AI_BASE_URL=http://127.0.0.1:3078/v1 AI_MODEL=mock-model`.
+
 Further probes: `e2e-edit`, `e2e-misc`, `e2e-extended2` (needs `ADMIN2_FILE` for an admin-UI test), `audit-crawl`, `perf`, `load-ws`.
 
 Environment variables: `BASE` (instance URL), `ADMIN_FILE` (credentials file), `SHOTS`/`OUT` (screenshot directory, default `artifacts/`), `PW_CHROME`.
