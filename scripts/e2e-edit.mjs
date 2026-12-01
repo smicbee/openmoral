@@ -40,7 +40,7 @@ await a.keyboard.press('Alt+1'); await a.waitForTimeout(100); const z1 = (await 
 await a.screenshot({ path: SHOT + '/17-edit-session.png' });
 // text formatting via format bar
 await selText('two'); await a.click('.format-bar button[title="Bold"]'); s = await st(); ok(byText('two').b === true, 'format bar: bold toggles');
-await a.click('.format-bar .fb-wrap >> nth=0'); await a.click('.swatch-pop .sw >> nth=3'); s = await st(); ok(byText('two').color !== '#FFF2A0', 'format bar: sticky color changes');
+await a.click('.format-bar button[title="Sticky note color"]'); await a.click('.swatch-pop .sw >> nth=3'); s = await st(); ok(byText('two').color !== '#FFF2A0', 'format bar: sticky color changes'); // by title: with AI enabled the first button is “AI actions”
 // mobile viewport
 const m = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }); const mp = await m.newPage(); await mp.goto(BASE + '/'); await mp.fill('input[name=email]', creds.email); await mp.fill('input[name=password]', creds.password); await mp.click('button.primary'); await mp.waitForSelector('.dash'); await mp.screenshot({ path: SHOT + '/18-mobile-dashboard.png' });
 await mp.goto(BASE + '/m/' + mid); await mp.waitForSelector('.t-sticky'); await mp.waitForTimeout(500); await mp.screenshot({ path: SHOT + '/19-mobile-editor.png' }); ok((await mp.locator('.toolbar').count()) === 1, 'mobile editor renders toolbar');

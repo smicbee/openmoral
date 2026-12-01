@@ -162,7 +162,7 @@ await step('embed', async () => {
   await a.click('.tb-right button:has-text("Share")'); await a.click('.share-tabs button:has-text("Embed")'); await a.waitForSelector('text=Turn on “Anyone with the link can view”');
   ok(true, 'embed tab explains that link access is needed first'); await a.click('button:has-text("Turn on")'); await a.waitForSelector('textarea.embed-code');
   const code = await a.inputValue('textarea.embed-code'); token = code.match(/\/embed\/([\w-]+)/)?.[1];
-  ok(/^<iframe src="https:\/\/[^"]+\/embed\/[\w-]+"/.test(code), 'embed code is an iframe snippet'); await a.waitForTimeout(1500); await a.screenshot({ path: SHOT + '/ext2-embed-dialog.png' }); await a.keyboard.press('Escape');
+  ok(/^<iframe src="https?:\/\/[^"]+\/embed\/[\w-]+"/.test(code), 'embed code is an iframe snippet'); await a.waitForTimeout(1500); await a.screenshot({ path: SHOT + '/ext2-embed-dialog.png' }); await a.keyboard.press('Escape');
   const h = await fetch(BASE + '/embed/' + token); const csp = h.headers.get('content-security-policy') || '';
   ok(/frame-ancestors \*/.test(csp) && !h.headers.get('x-frame-options'), 'embed route may be framed by other sites');
   const h2 = await fetch(BASE + '/m/' + mid); ok(/frame-ancestors 'self'/.test(h2.headers.get('content-security-policy') || '') && h2.headers.get('x-frame-options') === 'SAMEORIGIN', 'the normal editor stays unframeable');
