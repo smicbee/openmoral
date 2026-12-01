@@ -50,7 +50,8 @@ export function connGeom(c: any, objs: Record<string, any>) {
   if (style === 'elbow') {
     const g = 24, p1 = oa ? { x: A.x + da.x * g, y: A.y + da.y * g } : A, p3 = ob ? { x: B.x + db.x * g, y: B.y + db.y * g } : B;
     const ha = sa === 'l' || sa === 'r', hb = sb === 'l' || sb === 'r'; let mids: Pt[];
-    if (ha && hb) { const mx = (p1.x + p3.x) / 2; mids = [{ x: mx, y: p1.y }, { x: mx, y: p3.y }]; } else if (!ha && !hb) { const my = (p1.y + p3.y) / 2; mids = [{ x: p1.x, y: my }, { x: p3.x, y: my }]; } else if (ha) mids = [{ x: p3.x, y: p1.y }]; else mids = [{ x: p1.x, y: p3.y }];
+    // same side on both ends (e.g. left → left): run along the outside instead of through the middle
+    if (ha && hb) { const mx = sa === sb ? (sa === 'l' ? Math.min(p1.x, p3.x) : Math.max(p1.x, p3.x)) : (p1.x + p3.x) / 2; mids = [{ x: mx, y: p1.y }, { x: mx, y: p3.y }]; } else if (!ha && !hb) { const my = sa === sb ? (sa === 't' ? Math.min(p1.y, p3.y) : Math.max(p1.y, p3.y)) : (p1.y + p3.y) / 2; mids = [{ x: p1.x, y: my }, { x: p3.x, y: my }]; } else if (ha) mids = [{ x: p3.x, y: p1.y }]; else mids = [{ x: p1.x, y: p3.y }];
     pts = [A, ...(oa ? [p1] : []), ...mids, ...(ob ? [p3] : []), B]; d = pts.map((p, i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' ');
     ua = norm({ x: pts[0].x - pts[1].x, y: pts[0].y - pts[1].y }); ub = norm({ x: pts[pts.length - 1].x - pts[pts.length - 2].x, y: pts[pts.length - 1].y - pts[pts.length - 2].y }); mid = pts[Math.floor(pts.length / 2)];
   } else if (style === 'curved') {

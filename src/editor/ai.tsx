@@ -170,7 +170,9 @@ export function buildOps(action: string, r: any, input: any, ctx: any): { ops: a
       const isFwd = new Set(fwd.map(([a, b]) => a + '>' + b));
       // back edges run along the left side, edges skipping ranks along the right side (never through other steps)
       for (const e of r.edges) { const a0 = idx[e.from], b0 = idx[e.to]; const back = !isFwd.has(a0 + '>' + b0) || rank[b0] <= rank[a0]; const skip = !back && rank[b0] - rank[a0] > 1 && rows.slice(rank[a0] + 1, rank[b0]).flat().some((k: number) => Math.abs(col[k] - (col[a0] + col[b0]) / 2) < 0.75);
-        const an = back ? 'l' : skip ? 'r' : 'auto'; add({ ...E.mk('connector', {}), x: 0, y: 0, w: 0, h: 0, a: { id: made[e.from].id, anchor: an }, b: { id: made[e.to].id, anchor: an }, style: 'elbow', head: 'arrow', tail: 'none', color: '#20233a', sw: 2, dash: false, text: e.label || undefined, z: z++ }); }
+        // pick the outer side whose vertical run (24 px outside the further anchor) clears every step between both ranks
+        const side = (s: string) => { const xa = made[e.from].x + (s === 'l' ? -24 : made[e.from].w + 24), xb = made[e.to].x + (s === 'l' ? -24 : made[e.to].w + 24); const x = s === 'l' ? Math.min(xa, xb) : Math.max(xa, xb); const lo = Math.min(rank[a0], rank[b0]), hi = Math.max(rank[a0], rank[b0]); return !nodes.some((n: any, k: number) => k !== a0 && k !== b0 && rank[k] >= lo && rank[k] <= hi && made[n.id].x - 8 < x && x < made[n.id].x + made[n.id].w + 8); };
+        const an = back || skip ? (back ? (side('l') ? 'l' : side('r') ? 'r' : 'l') : side('r') ? 'r' : side('l') ? 'l' : 'r') : 'auto'; add({ ...E.mk('connector', {}), x: 0, y: 0, w: 0, h: 0, a: { id: made[e.from].id, anchor: an }, b: { id: made[e.to].id, anchor: an }, style: 'elbow', head: 'arrow', tail: 'none', color: '#20233a', sw: 2, dash: false, text: e.label || undefined, z: z++ }); }
       return fin(`flow chart with ${N} steps`);
     }
     case 'rewrite': {
