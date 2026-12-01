@@ -19,7 +19,7 @@ export default function Editor({ id, me }: { id: string; me: any }) {
   (window as any).__nm = useE;
   const S = useStill(); const [meta, setMeta] = useState<any>(null); const [modal, setModal] = useState<any>(null); const [menu, setMenu] = useState<any>(null); const [fly, setFly] = useState<string | null>(null);
   const [find, setFind] = useState(false); const [showMap, setShowMap] = useState(() => innerWidth > 900); const [titleEdit, setTitleEdit] = useState(false); const fileRef = useRef<HTMLInputElement>(null); const imgRef = useRef<HTMLInputElement>(null);
-  const [rooms, setRooms] = useState<any[]>([]); const [shareTab, setShareTab] = useState('share'); const laserHeld = useRef(false); const laserLatched = useRef(false); const uploadPos = useRef<any>(null);
+  const jsonRef = useRef<HTMLInputElement>(null); const [rooms, setRooms] = useState<any[]>([]); const [shareTab, setShareTab] = useState('share'); const laserHeld = useRef(false); const laserLatched = useRef(false); const uploadPos = useRef<any>(null);
 
   useEffect(() => { useE.getState().disconnect(); laserHeld.current = false; laserLatched.current = false; document.body.classList.remove('laser-on'); useE.setState({ objects: {}, sel: [], undoS: [], redoS: [], status: 'connecting', comments: [], sessions: [], timer: null, state: { outline: [] }, tool: 'select', view: { x: 0, y: 0, z: 1 }, you: null, panel: null, presenting: false, following: null, votingUi: null, openComment: null, commentDraft: null, editing: null, laser: false, lasers: {} }); api('/murals/' + id).then((d) => { setMeta(d.mural); if (d.mural.role === 'owner' && !me.isGuest) api(`/workspaces/${d.mural.wsId}/rooms`).then((r) => setRooms(r.rooms)).catch(() => {}); /* rooms only feed “Move to room” (owners) */ }).catch(() => useE.setState({ status: 'denied' })); useE.getState().connect(id); loadAi(id); return () => { discardAi(); laserHeld.current = false; laserLatched.current = false; document.body.classList.remove('laser-on'); useE.setState({ aiJob: null, ai: null, laser: false }); useE.getState().disconnect(); }; }, [id]);
   useEffect(() => { document.title = (S.title || 'Mural') + ' – OpenMoral'; return () => { document.title = 'OpenMoral'; }; }, [S.title]);
@@ -156,7 +156,8 @@ export default function Editor({ id, me }: { id: string; me: any }) {
     { label: mural?.starred ? 'Remove from starred' : 'Add to starred', icon: 'Star', onClick: async () => { const d = await api('/murals/' + id, { method: 'PATCH', body: { starred: !mural.starred } }); setMeta(d.mural); } },
     { label: 'Make a copy', icon: 'CopyPlus', disabled: me.isGuest, onClick: async () => { const d = await api(`/murals/${id}/duplicate`, { body: {} }); S.toastMsg('Copy created'); window.open('/m/' + d.id, '_blank'); } },
     { label: 'Move to room', icon: 'FolderInput', disabled: role !== 'owner', sub: [{ label: '— No room —', checked: !mural?.roomId, onClick: async () => { const d = await api('/murals/' + id, { method: 'PATCH', body: { roomId: null } }); setMeta(d.mural); } }, ...rooms.map((r) => ({ label: r.name, checked: mural?.roomId === r.id, onClick: async () => { const d = await api('/murals/' + id, { method: 'PATCH', body: { roomId: r.id } }); setMeta(d.mural); } }))] },
-    { label: 'Export', icon: 'Download', sub: exportItems.filter((x: any) => x && !x.divider) }, { divider: true },
+    { label: 'Export', icon: 'Download', sub: exportItems.filter((x: any) => x && !x.divider) },
+    { label: 'Import backup (.openmoral.json)…', icon: 'Upload', disabled: !edit, tip: 'Adds the content of a JSON backup to this mural', onClick: () => jsonRef.current?.click() }, { divider: true },
     { header: 'View' }, { label: 'Auto-align (snapping)', checked: S.snap, onClick: () => useE.setState({ snap: !S.snap }) }, { label: 'Snap to grid', checked: S.gridSnap, onClick: () => { localStorage.setItem('nm_grid', S.gridSnap ? '0' : '1'); useE.setState({ gridSnap: !S.gridSnap }); } }, { label: 'Show mini-map', checked: showMap, onClick: () => setShowMap(!showMap) }, { label: 'Hide other cursors', checked: S.hideCursors, onClick: () => useE.setState({ hideCursors: !S.hideCursors }) }, { label: 'Scroll wheel zooms (instead of panning)', checked: S.scrollMode === 'zoom', onClick: () => { const m = S.scrollMode === 'zoom' ? 'pan' : 'zoom'; localStorage.setItem('nm_scroll', m); useE.setState({ scrollMode: m }); } },
     { divider: true }, { label: 'Delete mural', icon: 'Trash2', danger: true, disabled: role !== 'owner', onClick: async () => { if (confirm('Move this mural to trash?')) { await api('/murals/' + id, { method: 'DELETE' }); go('/'); } } },
   ];
@@ -242,6 +243,7 @@ export default function Editor({ id, me }: { id: string; me: any }) {
     <Confetti /><ViewSync />
     <input ref={imgRef} type="file" accept="image/*" multiple hidden onChange={(e) => { upload(Array.from(e.target.files || [])); e.target.value = ''; }} />
     <input ref={fileRef} type="file" multiple hidden onChange={(e) => { upload(Array.from(e.target.files || [])); e.target.value = ''; }} />
+    <input ref={jsonRef} type="file" accept=".json,application/json" hidden aria-label="Import backup" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importBackup(await f.text()); }} />
     {menu?.kind === 'mural' && <Menu items={muralMenu} onClose={() => setMenu(null)} style={{ left: 60, top: 54 }} />}
     {menu?.kind === 'fac' && <Menu items={facMenu} onClose={() => setMenu(null)} style={{ left: menu.x - 100, top: menu.y }} />}
     {menu?.kind === 'export' && <Menu items={exportItems} onClose={() => setMenu(null)} style={{ left: menu.x - 160, top: menu.y }} />}
@@ -271,6 +273,15 @@ export default function Editor({ id, me }: { id: string; me: any }) {
     {S.votingUi?.show && <div className="show-votes"><Icon name="Vote" size={16} />Showing votes of “{S.sessions.find((s: any) => s.id === S.votingUi.show)?.name}”<button className="btn sm" onClick={() => useE.setState({ votingUi: null })}>Hide</button></div>}
     {S.lightbox && <div className="lightbox" onClick={() => useE.setState({ lightbox: null })}><img src={S.lightbox} alt="" /></div>}
   </div>;
+}
+// Restores a “Backup as JSON” file into the open mural (new ids, one undo step, at the centre of the view)
+export function importBackup(text: string) {
+  const E = useE.getState(); let j: any = null; try { j = JSON.parse(text); } catch {}
+  const TYPES = new Set(['sticky', 'text', 'shape', 'connector', 'draw', 'image', 'file', 'icon', 'area', 'table']);
+  const list = j?.app === 'openmoral' && Array.isArray(j.objects) ? j.objects.filter((o: any) => o && typeof o.id === 'string' && TYPES.has(o.type)) : null;
+  if (!list) return E.toastMsg('This file is not an OpenMoral backup (.openmoral.json).', 'err');
+  if (!list.length) return E.toastMsg('The backup contains no objects.', 'err');
+  const out = E.pasteObjs(list, E.viewCenter()); if (out?.length) { const m: any = Object.fromEntries(out.map((o: any) => [o.id, o])); E.zoomTo(unionBounds(out, { ...useE.getState().objects, ...m }), 80); E.toastMsg(`Imported ${out.length} object${out.length === 1 ? '' : 's'}`); }
 }
 function TablePicker({ onPick }: any) {
   const [h, setH] = useState<[number, number]>([2, 2]);
