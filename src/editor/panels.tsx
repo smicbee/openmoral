@@ -111,13 +111,16 @@ export function CommentsPanel({ onClose }: any) {
       {!list.length && <p className="muted pad">No comments here. Use the comment tool or right-click → Add comment.</p>}</div></aside>;
 }
 export function CommentThread() {
-  const S = useQuiet(); const id = S.openComment; const c = S.comments.find((x: any) => x.id === id); const [t, setT] = useState('');
+  const S = useQuiet(); const id = S.openComment; const c = S.comments.find((x: any) => x.id === id); const [t, setT] = useState(''); const [ed, setEd] = useState<{ id: string; text: string } | null>(null);
   if (!c) return null; const replies = S.comments.filter((x: any) => x.parent === c.id); const z = S.view.z;
   let pos = { x: c.x, y: c.y }; if (c.objId && S.objects[c.objId]) pos = { x: S.objects[c.objId].x + S.objects[c.objId].w, y: S.objects[c.objId].y };
   const left = Math.min(pos.x * z + S.view.x + 20, innerWidth - 340), top = Math.max(60, pos.y * z + S.view.y);
   const post = () => { if (!t.trim()) return; S.send({ t: 'comment', action: 'add', parent: c.id, text: t, x: c.x, y: c.y }); setT(''); };
   return <div className="thread" style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}><div className="thread-head"><b>Comment</b><span className="grow" /><button className="icon-btn sm" title={c.resolved ? 'Reopen' : 'Resolve'} onClick={() => S.send({ t: 'comment', action: 'resolve', id: c.id, resolved: !c.resolved })}><Icon name={c.resolved ? 'RotateCcw' : 'CheckCircle2'} size={16} /></button>{(c.userId === S.you?.id || S.fac()) && <button className="icon-btn sm" title="Delete thread" onClick={() => { S.send({ t: 'comment', action: 'delete', id: c.id }); useE.setState({ openComment: null }); }}><Icon name="Trash2" size={16} /></button>}<button className="icon-btn sm" title="Close" onClick={() => useE.setState({ openComment: null })}><Icon name="X" size={16} /></button></div>
-    <div className="thread-body">{[c, ...replies].map((m) => <div key={m.id} className="msg"><Avatar u={{ ...(S.users.find((u: any) => u.id === m.userId) || { name: m.userName, color: '#888' }), avatar: m.userAvatar }} size={24} /><div><b>{m.userName}</b> <span className="muted small">{ago(m.created)}</span><p>{m.text.split(/(@\w[\w ]*?)(?=\s|$)/g).map((p: string, i: number) => p.startsWith('@') ? <span key={i} className="mention">{p}</span> : p)}</p></div></div>)}</div>
+    <div className="thread-body">{[c, ...replies].map((m) => <div key={m.id} className="msg"><Avatar u={{ ...(S.users.find((u: any) => u.id === m.userId) || { name: m.userName, color: '#888' }), avatar: m.userAvatar }} size={24} /><div className="grow"><b>{m.userName}</b> <span className="muted small">{ago(m.created)}</span>
+      {m.userId === S.you?.id && ed?.id !== m.id && <button className="icon-btn sm msg-edit" title="Edit comment" aria-label="Edit comment" onClick={() => setEd({ id: m.id, text: m.text })}><Icon name="Pencil" size={13} /></button>}
+      {ed?.id === m.id ? <input className="msg-edit-in" autoFocus aria-label="Edit comment text" value={ed.text} onChange={(e) => setEd({ id: m.id, text: e.target.value })} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && ed.text.trim()) { S.send({ t: 'comment', action: 'edit', id: m.id, text: ed.text.trim() }); setEd(null); } if (e.key === 'Escape') setEd(null); }} />
+        : <p>{m.text.split(/(@\w[\w ]*?)(?=\s|$)/g).map((p: string, i: number) => p.startsWith('@') ? <span key={i} className="mention">{p}</span> : p)}</p>}</div></div>)}</div>
     <div className="thread-reply"><input autoFocus placeholder="Reply… (use @ to tag)" value={t} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') post(); }} /><button className="btn sm primary" onClick={post}>Send</button></div></div>;
 }
 export function CommentComposer() {
@@ -126,7 +129,7 @@ export function CommentComposer() {
   const post = () => { if (!t.trim()) return; S.send({ t: 'comment', action: 'add', text: t, x: Math.round(d.x), y: Math.round(d.y), objId: d.objId || null }); useE.setState({ commentDraft: null }); useE.setState({ panel: S.panel || 'comments' }); };
   return <div className="thread composer" style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}><div className="thread-head"><b>New comment</b><span className="grow" /><button className="icon-btn sm" onClick={() => useE.setState({ commentDraft: null })}><Icon name="X" size={16} /></button></div>
     <textarea autoFocus placeholder="Write a comment… use @ to tag a collaborator" value={t} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) post(); if (e.key === 'Escape') useE.setState({ commentDraft: null }); }} />
-    {cand.length > 0 && <div className="mention-list">{cand.map((u: any) => <button key={u.cid} onClick={() => setT(t.replace(/@\w*$/, '@' + u.name.split(' ')[0] + ' '))}>{u.name}</button>)}</div>}
+    {cand.length > 0 && <div className="mention-list">{cand.map((u: any) => <button key={u.cid} onMouseDown={(e) => e.preventDefault()} onClick={() => setT(t.replace(/@\w*$/, '@' + u.name.split(' ')[0] + ' '))}>{u.name}</button>)}</div>}
     <div className="row end"><span className="muted small">Ctrl+Enter to post</span><button className="btn sm primary" disabled={!t.trim()} onClick={post}>Post</button></div></div>;
 }
 
