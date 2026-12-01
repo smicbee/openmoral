@@ -222,7 +222,10 @@ await R.step('areas: freeform by drag box with title; grid area; grid snapping o
   // drag sticky into grid cell (1,1) → snaps to cell slot
   await select(O, [s.id]); const c0 = center(s2); const cell = { x: g.x + g.w / 2, y: g.y + g.h / 2 }; await dragW(O, c0, cell); await sleep(300);
   const s3 = await obj(O, s.id); const cw = g.w / 3, ch = g.h / 3; R.ok(g.h === 600, 'grid area 600 high'); R.ok(near(s3.x, g.x + cw + 10, 2) && near(s3.y, g.y + ch + 10, 2), `sticky snaps to grid cell slot (${s3.x},${s3.y} vs ${Math.round(g.x + cw + 10)},${Math.round(g.y + ch + 10)})`);
-  await select(O, [GRID]); await sleep(100); await fb(O, 'Add column'); await fb(O, 'Add row'); await sleep(120); R.ok((await obj(O, GRID)).cols === 4 && (await obj(O, GRID)).rows === 4, 'grid add column + row');
+  await select(O, [GRID]); await sleep(150);
+  const clickable = await O.evaluate(() => { const b = document.querySelector('.format-bar')?.getBoundingClientRect(); if (!b) return false; const el = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!el?.closest('.format-bar'); });
+  R.ok(clickable, 'format bar of a viewport-filling selection is visible and clickable (not under the top bar)');
+  await fb(O, 'Add column'); await fb(O, 'Add row'); await sleep(120); R.ok((await obj(O, GRID)).cols === 4 && (await obj(O, GRID)).rows === 4, 'grid add column + row');
   await fb(O, 'Remove column / row'); await sleep(120); R.ok((await obj(O, GRID)).cols === 3, 'grid remove column/row');
   await fb(O, 'Background color'); await O.click('.fb-pop .sw[title="#E3F7E1"]'); await sleep(100); await fb(O, 'Area type'); await O.click('.fb-menu >> text=Freeform'); await sleep(100);
   R.ok(!!(await onB(GRID, (o) => o.fill === '#E3F7E1' && o.kind === 'freeform')), 'area background + type synced');

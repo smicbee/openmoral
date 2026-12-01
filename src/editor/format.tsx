@@ -54,6 +54,8 @@ export function placeBar(sel: R, w: number, h: number, ownTitles: Set<string> = 
   const above = walk(sel.t - gap - h, -1); if (above !== null && sel.t - (above + h) < 140) return { x: cx, y: above, side: 'above' };
   const below = walk(sel.b + gap, 1); if (below !== null) return { x: cx, y: below, side: 'below' };
   if (above !== null) return { x: cx, y: above, side: 'above' };
+  // no room next to a large selection: lay the bar over the selection at the first clickable height (never under the top bar)
+  for (let y = 8; y + h <= H - 8; y += 4) if (free(y)) return { x: cx, y, side: 'over' };
   void ownTitles; return { x: cx, y: Math.max(8, sel.t - gap - h), side: 'fallback' };
 }
 
