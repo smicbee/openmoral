@@ -375,7 +375,12 @@ export function postProcess(action, r, input) {
       const edges = r.edges.filter((e) => ids.has(e.from) && ids.has(e.to) && e.from !== e.to).map((e) => ({ from: e.from, to: e.to, label: e.label || '' }));
       if (nodes.length < 2) throw new AiError('invalid-shape', 'The diagram needs at least two steps.'); return { nodes, edges };
     }
-    case 'rewrite': { const items = []; const seen = new Set(); for (const x of r.items) { const it = byN.get(x.n); if (it && !seen.has(it.id)) { seen.add(it.id); items.push({ id: it.id, text: x.text }); } } if (!items.length) throw new AiError('invalid-shape', 'The model did not return any rewritten item.'); return { items }; }
+    case 'rewrite': {
+      const items = []; const seen = new Set(); for (const x of r.items) { const it = byN.get(x.n); if (it && !seen.has(it.id)) { seen.add(it.id); items.push({ id: it.id, text: x.text }); } } if (!items.length) throw new AiError('invalid-shape', 'The model did not return any rewritten item.');
+      // a "translation" identical to every source text usually means the model ignored the task: ask once more
+      if (input.mode === 'translate' && input.attempt === 1 && items.every((x) => x.text.trim().toLowerCase() === input.items.find((i) => i.id === x.id).text.trim().toLowerCase())) throw new AiError('invalid-shape', `the texts were not translated into ${input.language}`);
+      return { items };
+    }
     case 'sentiment': { const items = []; const seen = new Set(); for (const x of r.items) { const it = byN.get(x.n); if (it && !seen.has(it.id)) { seen.add(it.id); items.push({ id: it.id, sentiment: x.sentiment }); } } if (!items.length) throw new AiError('invalid-shape', 'The model did not classify any item.'); return { items }; }
     case 'categorize': {
       const items = []; const seen = new Set(); const cats = [];
@@ -400,7 +405,7 @@ export async function runAction(cfg, action, input, { signal, onProgress } = {})
     else {
       try {
         let v = extractJson(text); if (Array.isArray(v) && a.wrap) v = { [a.wrap]: v };
-        return postProcess(action, validate(a.schema, v), input);
+        return postProcess(action, validate(a.schema, v), { ...input, attempt });
       } catch (e) { if (!(e instanceof AiError)) throw e; lastErr = e; }
     }
     if (attempt === 1) { messages.push({ role: 'assistant', content: stripThinking(text).slice(0, 6000) || '(empty)' }, { role: 'user', content: `That answer was not usable (${lastErr.message}). Reply again with ONLY the JSON object of this shape: ${a.shape}` }); }

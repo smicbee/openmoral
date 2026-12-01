@@ -52,8 +52,8 @@ export async function runAi(action: string, input: any, opts: any = {}) {
     if (err) throw Object.assign(new Error(err.error), { code: err.code });
     if (!result) throw new Error('The connection ended before the AI answered.');
     if (useE.getState().aiJob?.id !== job.id) return;
-    const pv = buildOps(action, result, input, ctx);
-    if (!pv.ops.length) throw new Error('The AI result did not change anything.');
+    const pv: any = buildOps(action, result, input, ctx);
+    if (!pv.ops.length) throw new Error(pv.empty || 'The AI result did not change anything.');
     showPreview(job.id, pv);
   } catch (e: any) {
     if (e.name === 'AbortError') { const j = useE.getState().aiJob; if (j?.id === job.id) useE.setState({ aiJob: null }); return; }
@@ -102,7 +102,7 @@ export function freeSpot(w: number, h: number, start: { x: number; y: number }, 
 }
 const right = (ctx: any, w: number, h: number) => freeSpot(w, h, ctx.anchor ? { x: ctx.anchor.x + ctx.anchor.w + 80, y: ctx.anchor.y } : { x: ctx.center.x - w / 2, y: ctx.center.y - h / 2 });
 const colorKey = (c: string) => Object.keys(STICKY).find((k) => STICKY[k] === c) || 'yellow';
-export function buildOps(action: string, r: any, input: any, ctx: any): { ops: any[]; focus?: any; select?: string[]; note: string } {
+export function buildOps(action: string, r: any, input: any, ctx: any): { ops: any[]; focus?: any; select?: string[]; note: string; empty?: string } {
   const E = useE.getState(); const objs = E.objects; let z = E.nextZ(); const ops: any[] = [];
   const add = (o: any) => { ops.push({ op: 'add', obj: o }); return o; };
   const fin = (note: string, select?: string[]) => { const list = ops.filter((o) => o.op === 'add').map((o) => o.obj).filter((o) => o.type !== 'connector'); const moved = ops.filter((o) => o.op === 'set' && o.patch.x !== undefined).map((o) => ({ ...objs[o.id], ...o.patch })); const all = [...list, ...moved]; return { ops, note, select, focus: all.length ? unionBounds(all, { ...objs, ...Object.fromEntries(list.map((o: any) => [o.id, o])) }) : null }; };
@@ -167,7 +167,8 @@ export function buildOps(action: string, r: any, input: any, ctx: any): { ops: a
       return fin(`flow chart with ${N} steps`);
     }
     case 'rewrite': {
-      for (const it of r.items) { const o = objs[it.id]; if (!o) continue; ops.push({ op: 'set', id: o.id, patch: o.type === 'area' ? { title: it.text.slice(0, 500) } : { text: it.text, html: null } }); }
+      for (const it of r.items) { const o = objs[it.id]; if (!o) continue; const cur = o.type === 'area' ? o.title : o.text; if ((cur || '').trim() === it.text.trim()) continue; ops.push({ op: 'set', id: o.id, patch: o.type === 'area' ? { title: it.text.slice(0, 500) } : { text: it.text, html: null } }); }
+      if (!ops.length) return { ops: [], note: '', empty: input.mode === 'fix' ? 'No spelling or grammar mistakes found.' : 'The AI returned the texts unchanged.' };
       return fin(`${ops.length} text${ops.length === 1 ? '' : 's'} changed`, r.items.map((i: any) => i.id));
     }
     case 'sentiment': {

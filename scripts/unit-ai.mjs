@@ -149,6 +149,8 @@ try {
   for (const mode of ['rewrite', 'shorten', 'professional', 'fix']) await t(`rewrite mode ${mode} (echoed marker stripped)`, { action: 'rewrite', mode, ids: ids.slice(0, 3) }, (r3) => r3.items.length === 3 && r3.items.every((i) => i.text.startsWith('Rewritten:')));
   await t('translate', { action: 'rewrite', mode: 'translate', language: 'German', ids: ids.slice(0, 2) }, (r3) => r3.items.length === 2);
   ok((await A.run(mid, { action: 'rewrite', mode: 'translate', language: '<script>', ids })).status === 400, 'translate: invalid language refused');
+  x2 = await t('translate: untranslated answer → corrective retry', { action: 'rewrite', mode: 'translate', language: 'Klingon', ids: ids.slice(0, 2) }, (r3) => r3.items.every((i) => i.text.startsWith('tlhIngan ')));
+  ok(x2.events.some((e) => e.e === 'progress' && e.d.attempt === 2), 'translate retry reported');
   await t('sentiment', { action: 'sentiment', ids }, (r3) => r3.items.length === 6 && r3.items.every((i) => ['positive', 'neutral', 'negative'].includes(i.sentiment)));
   await t('categorize (AI categories)', { action: 'categorize', ids }, (r3) => r3.categories.length === 2 && r3.items.length === 6);
   await t('categorize (given categories)', { action: 'categorize', ids, categories: ['Process', 'People'] }, (r3) => r3.categories.join() === 'Process,People' && r3.items.length === 6);
