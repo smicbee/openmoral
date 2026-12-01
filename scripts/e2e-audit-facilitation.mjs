@@ -139,6 +139,9 @@ await R.step('outline: add (panel + context menu), rename, reorder, hide/reveal 
   let steps = (await st(O)).state.outline; R.ok(steps.length === 2 && steps[0].title === 'Vote here' && steps[0].objId === A1 && steps[1].title === 'Outside', 'two steps (area by title, sticky by text)');
   await O.locator('.step input').nth(1).fill('Step two'); await sleep(200); R.ok(await until(async () => (await st(M)).state.outline[1]?.title === 'Step two'), 'rename synced to member');
   await O.locator('.step').nth(1).locator('button[title="Move up"]').click(); await sleep(200); R.ok((await st(M)).state.outline[0].title === 'Step two', 'reorder synced');
+  await O.locator('.step-main').nth(1).click({ position: { x: 8, y: 8 } }); await sleep(250);
+  { const pb = await O.locator('aside.panel').boundingBox(); const ab = await O.locator(`.area-title[data-id="${A1}"]`).locator('..').boundingBox();
+    R.ok(pb && ab && ab.x >= 0 && ab.x + ab.width <= pb.x, 'outline step zooms the area into the space left of the open panel'); }
   await O.locator('.step').nth(0).locator('button[title="Hide step from participants"]').click(); await sleep(250);
   await M.click('button[aria-label="Outline"]'); R.ok(await M.locator('.step').count() === 1 && (await M.locator('.step').innerText()).includes('Vote here'), 'hidden step not listed for member');
   await M.click('.panel-foot button:has-text("Present")'); R.ok(await M.locator('.present-bar').isVisible() && /1 \/ 1/.test(await M.locator('.present-bar').innerText()), 'member presents only visible steps');

@@ -181,7 +181,13 @@ export const useE = create<any>((set, get) => ({
   mk(type: string, props: any) { return { id: rid(), type, x: 0, y: 0, w: 100, h: 100, rot: 0, z: get().nextZ(), ...props }; },
   viewCenter() { const { x, y, z } = get().view; const el = document.getElementById('viewport'); const r = el?.getBoundingClientRect(); return { x: ((r?.width || 800) / 2 - x) / z, y: ((r?.height || 600) / 2 - y) / z }; },
   toWorld(cx: number, cy: number) { const { x, y, z } = get().view; const r = document.getElementById('viewport')!.getBoundingClientRect(); return { x: (cx - r.left - x) / z, y: (cy - r.top - y) / z }; },
-  zoomTo(rect: any, pad = 80) { const el = document.getElementById('viewport'); if (!el || !rect) return; const W = el.clientWidth, H = el.clientHeight; const z = Math.max(0.05, Math.min(2, Math.min((W - pad * 2) / Math.max(rect.w, 1), (H - pad * 2) / Math.max(rect.h, 1)))); set({ view: { z, x: W / 2 - (rect.x + rect.w / 2) * z, y: H / 2 - (rect.y + rect.h / 2) * z } }); },
+  zoomTo(rect: any, pad = 80) {
+    const el = document.getElementById('viewport'); if (!el || !rect) return; let W = el.clientWidth; const H = el.clientHeight;
+    // a side panel (outline, comments, …) floats over the right edge of the canvas: fit the target into the part left of it
+    const vr = el.getBoundingClientRect(), pr = document.querySelector('aside.panel')?.getBoundingClientRect();
+    if (pr && pr.width && pr.left > vr.left + vr.width * 0.4 && pr.left < vr.right) W = pr.left - vr.left;
+    const z = Math.max(0.05, Math.min(2, Math.min((W - pad * 2) / Math.max(rect.w, 1), (H - pad * 2) / Math.max(rect.h, 1)))); set({ view: { z, x: W / 2 - (rect.x + rect.w / 2) * z, y: H / 2 - (rect.y + rect.h / 2) * z } });
+  },
   fitAll() { const o = Object.values(get().objects); if (!o.length) return set({ view: { x: 0, y: 0, z: 1 } }); get().zoomTo(unionBounds(o, get().objects)); },
   fitSel() { const { sel, objects } = get(); const l = sel.map((i: string) => objects[i]).filter(Boolean); if (l.length) get().zoomTo(unionBounds(l, objects)); },
   zoomBy(f: number, cx?: number, cy?: number) { const el = document.getElementById('viewport')!; const { x, y, z } = get().view; const nz = Math.min(4, Math.max(0.03, z * f)); const px = cx ?? el.clientWidth / 2, py = cy ?? el.clientHeight / 2; set({ view: { z: nz, x: px - ((px - x) / z) * nz, y: py - ((py - y) / z) * nz } }); },
