@@ -65,6 +65,7 @@ export function cancelAi() { abortCtl?.abort(); }
 function anchorOf(ids: string[]) { const E = useE.getState(); const os = ids.map((i) => E.objects[i]).filter(Boolean); return os.length ? unionBounds(os, E.objects) : null; }
 
 /* ---------- preview / accept / discard ---------- */
+const vp0 = () => document.getElementById('viewport');
 function showPreview(jobId: string, pv: any) {
   const E = useE.getState(); const objs = E.objects; const added: string[] = []; const inv: any[] = [];
   for (const op of pv.ops) {
@@ -73,7 +74,11 @@ function showPreview(jobId: string, pv: any) {
   }
   E.applyLocal(pv.ops.map((op: any) => (op.op === 'add' ? { ...op, obj: { ...op.obj, _pv: 1 } } : op.op === 'set' ? { ...op, patch: { ...op.patch, _pv: 1 } } : op)));
   useE.setState({ aiJob: { ...useE.getState().aiJob, status: 'preview', preview: { ...pv, added, inv } }, sel: [] });
-  if (pv.focus) { const vp = document.getElementById('viewport'); const v = E.view; const r = pv.focus; const vis = vp && r.x * v.z + v.x >= 0 && r.y * v.z + v.y >= 0 && (r.x + r.w) * v.z + v.x <= vp.clientWidth && (r.y + r.h) * v.z + v.y <= vp.clientHeight; if (!vis) E.zoomTo(r, 80); }
+  if (pv.focus && vp0()) { // bring the preview into view; zoom out if needed, never in
+    const vp = vp0()!; const v = E.view; const r = pv.focus; const W = vp.clientWidth, H = vp.clientHeight;
+    const vis = r.x * v.z + v.x >= 0 && r.y * v.z + v.y >= 0 && (r.x + r.w) * v.z + v.x <= W && (r.y + r.h) * v.z + v.y <= H;
+    if (!vis) { const z = Math.max(0.05, Math.min(v.z, (W - 160) / Math.max(r.w, 1), (H - 160) / Math.max(r.h, 1))); useE.setState({ view: { z, x: W / 2 - (r.x + r.w / 2) * z, y: H / 2 - (r.y + r.h / 2) * z } }); }
+  }
 }
 function revert(pv: any) { const E = useE.getState(); E.applyLocal([...pv.added.map((id: string) => ({ op: 'del', id })), ...pv.inv]); }
 export function discardAi() { const j = useE.getState().aiJob; if (j?.preview) revert(j.preview); useE.setState({ aiJob: null }); }
@@ -163,7 +168,9 @@ export function buildOps(action: string, r: any, input: any, ctx: any): { ops: a
         made[n.id] = add({ ...E.mk('shape', {}), ...defaults('shape', { shape }), x: Math.round(cx - w / 2), y: Math.round(o0.y + ri * 170 + (110 - h) / 2), w, h, fill, text: n.label, fs: 15, z: z++ });
       }));
       const isFwd = new Set(fwd.map(([a, b]) => a + '>' + b));
-      for (const e of r.edges) { const back = !isFwd.has(idx[e.from] + '>' + idx[e.to]) || rank[idx[e.to]] <= rank[idx[e.from]]; add({ ...E.mk('connector', {}), x: 0, y: 0, w: 0, h: 0, a: { id: made[e.from].id, anchor: back ? 'l' : 'auto' }, b: { id: made[e.to].id, anchor: back ? 'l' : 'auto' }, style: 'elbow', head: 'arrow', tail: 'none', color: '#20233a', sw: 2, dash: false, text: e.label || undefined, z: z++ }); }
+      // back edges run along the left side, edges skipping ranks along the right side (never through other steps)
+      for (const e of r.edges) { const a0 = idx[e.from], b0 = idx[e.to]; const back = !isFwd.has(a0 + '>' + b0) || rank[b0] <= rank[a0]; const skip = !back && rank[b0] - rank[a0] > 1 && rows.slice(rank[a0] + 1, rank[b0]).flat().some((k: number) => Math.abs(col[k] - (col[a0] + col[b0]) / 2) < 0.75);
+        const an = back ? 'l' : skip ? 'r' : 'auto'; add({ ...E.mk('connector', {}), x: 0, y: 0, w: 0, h: 0, a: { id: made[e.from].id, anchor: an }, b: { id: made[e.to].id, anchor: an }, style: 'elbow', head: 'arrow', tail: 'none', color: '#20233a', sw: 2, dash: false, text: e.label || undefined, z: z++ }); }
       return fin(`flow chart with ${N} steps`);
     }
     case 'rewrite': {
