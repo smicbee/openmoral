@@ -70,7 +70,7 @@ export function VoteResults({ onClose }: any) {
   return <Modal title="Voting results" onClose={onClose} wide><div className="tpl-layout"><aside>{ended.map((x: any) => <button key={x.id} className={'side-link' + (x.id === id ? ' on' : '')} onClick={() => setId(x.id)}>{x.name}</button>)}{!ended.length && <span className="muted pad">No finished sessions yet.</span>}</aside>
     <div className="tpl-main">{s ? <><h3>{s.name}</h3><p className="muted small">{s.voters} voter(s) · {s.perPerson} votes each · ended {ago(s.ended)}</p>
       <table className="res-table"><tbody>{s.results.map((r: any, i: number) => <tr key={r.id}><td className="rank">{i + 1}</td><td className="rl" onClick={() => { const o = S.objects[r.id]; if (o) { S.zoomTo(objBounds(o, S.objects), 200); onClose(); } }}>{String(label(r.id)).slice(0, 80)}</td><td className="bar"><i style={{ width: (r.n / max) * 100 + '%' }} /></td><td className="rn">{r.n}</td></tr>)}{!s.results.length && <tr><td className="muted">Nobody voted.</td></tr>}</tbody></table>
-      <button className="btn" onClick={() => { useE.setState({ votingUi: { show: s.id } }); onClose(); }}><Icon name="Eye" size={15} />Show votes on mural</button></> : <p className="muted">Select a session.</p>}</div></div></Modal>;
+      <button className="btn" onClick={() => { onClose(); useE.setState({ votingUi: { show: s.id } }); }}><Icon name="Eye" size={15} />Show votes on mural</button></> : <p className="muted">Select a session.</p>}</div></div></Modal>;
 }
 export function VoteDelete({ onClose }: any) {
   const S = useQuiet(); const [ids, setIds] = useState<string[]>([]); const ended = S.sessions.filter((s: any) => s.status === 'ended');
