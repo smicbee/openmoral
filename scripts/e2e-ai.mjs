@@ -6,6 +6,8 @@
 // BASE=<instance> ADMIN_FILE=<synthetic admin creds (testenv setup <f> --admin)> \
 // AI_BASE_URL=<http://host:port/v1> AI_MODEL=<model> [AI_KIND=openai-compatible|anthropic] [AI_KEY=...] [AI_EXTRA='{"reasoning_effort":"none"}'] \
 // [AI_TIMEOUT=300] [SHOTS=artifacts/ai] node scripts/e2e-ai.mjs
+// AI_USE_EXISTING=1: do NOT register or delete a provider; run against the already configured default provider (AI_BASE_URL/AI_KIND are ignored,
+// AI_MODEL must equal its model, AI_KEY is only used to prove the key never reaches a browser). AI settings are still restored afterwards.
 import fs from 'node:fs';
 import { launch } from './pw.mjs';
 import { BASE, readCreds, counter, nodeLogin, call, mkUser, pageFor, openMural, state, commit, sleep, until } from './lib2.mjs';
@@ -13,7 +15,8 @@ import { BASE, readCreds, counter, nodeLogin, call, mkUser, pageFor, openMural, 
 const R = counter(); const errors = []; const T = (+process.env.AI_TIMEOUT || 300) * 1000; const SHOTS = process.env.SHOTS || 'artifacts/ai'; fs.mkdirSync(SHOTS, { recursive: true });
 const KEY = process.env.AI_KEY || 'sk-e2e-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2); // Ollama & co. ignore unknown keys
 const KIND = process.env.AI_KIND || 'openai-compatible'; const MODEL = process.env.AI_MODEL; const URL_ = process.env.AI_BASE_URL;
-if (!MODEL || !URL_) { console.error('AI_BASE_URL and AI_MODEL are required'); process.exit(2); }
+const EXISTING = !!process.env.AI_USE_EXISTING;
+if (!MODEL || (!URL_ && !EXISTING)) { console.error('AI_BASE_URL and AI_MODEL are required'); process.exit(2); }
 const creds = readCreds(process.env.ADMIN_FILE); const adminCookie = await nodeLogin(creds.email, creds.password);
 const before = (await call(adminCookie, '/admin/ai')).j; if (!before) { console.error('ADMIN_FILE must be an admin (testenv setup <f> --admin)'); process.exit(2); }
 const ws = (await call(adminCookie, '/workspaces')).j.workspaces.find((w) => w.role === 'owner')?.id;
@@ -25,7 +28,12 @@ try {
   const A = await pageFor(browser, adminCookie, 'admin', errors); watch(A);
   for (const x of before.providers) if (x.name === 'E2E test provider') await call(adminCookie, `/admin/ai/providers/${x.id}`, 'DELETE'); // leftovers of an aborted run
   await call(adminCookie, '/admin/ai/settings', 'PUT', { perMinute: 120, perDay: 1000 }); // the suite sends ~20 requests within minutes
-  await R.step('admin registers the provider through the UI', async () => {
+  if (EXISTING) await R.step('existing default provider is used (nothing registered)', async () => {
+    await call(adminCookie, '/admin/ai/settings', 'PUT', { enabled: true });
+    const d = (await call(adminCookie, '/admin/ai')).j; const p = d.providers.find((x) => x.isDefault);
+    R.ok(p && p.hasKey && p.model === MODEL && d.settings.enabled, `default provider "${p?.name}" (${p?.model}) with key, AI enabled`);
+  });
+  else await R.step('admin registers the provider through the UI', async () => {
     await A.goto(BASE + '/admin'); await A.waitForSelector('#ai-h');
     await A.click('button:has-text("Add provider")'); const m = A.locator('.modal');
     await m.locator('label:has-text("Name") input').fill('E2E test provider');
@@ -52,7 +60,7 @@ try {
     R.ok(p && p.isDefault && p.hasKey && p.model === MODEL && d.settings.enabled, 'provider saved as default with key, AI enabled');
     await A.reload(); await A.waitForSelector('[data-provider="E2E test provider"]'); await A.locator('#ai-h').scrollIntoViewIfNeeded(); await A.screenshot({ path: `${SHOTS}/admin-ai.png`, fullPage: true });
   });
-  if (!providerId) throw new Error('provider setup failed');
+  if (!EXISTING && !providerId) throw new Error('provider setup failed');
 
   /* ---------- board + clients ---------- */
   const mid = (await call(adminCookie, '/murals', 'POST', { title: 'AI e2e retro', wsId: ws })).j.id;
@@ -139,7 +147,7 @@ try {
   R.ok(!(await call(member.cookie, `/murals/${mid}/ai`)).j?.provider?.baseUrl, 'members only learn provider name and model, not URL or key');
   await O.context().close(); await B.context().close(); await A.context().close();
 } finally {
-  for (const x of (await call(adminCookie, '/admin/ai')).j.providers) if (x.id === providerId || x.name === 'E2E test provider') await call(adminCookie, `/admin/ai/providers/${x.id}`, 'DELETE');
+  for (const x of (await call(adminCookie, '/admin/ai')).j.providers) if (!EXISTING && (x.id === providerId || x.name === 'E2E test provider')) await call(adminCookie, `/admin/ai/providers/${x.id}`, 'DELETE');
   await call(adminCookie, '/admin/ai/settings', 'PUT', before.settings);
   const after = (await call(adminCookie, '/admin/ai')).j; console.log(`cleanup: providers now ${after.providers.length} (before ${before.providers.length}), AI enabled=${after.settings.enabled} (before ${before.settings.enabled})`);
   await browser.close();
