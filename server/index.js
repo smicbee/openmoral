@@ -314,13 +314,23 @@ app.get('/api/search', auth, (req, res) => {
   const rooms = []; for (const w of db.prepare('SELECT ws_id FROM ws_members WHERE user_id=?').all(req.user.id)) for (const r of visibleRooms(req.user, w.ws_id)) if (r.name.toLowerCase().includes(q)) rooms.push({ id: r.id, name: r.name, wsId: r.ws_id });
   res.json({ murals, rooms });
 });
+// Uploads belong to one mural (/uploads/<mural>/<file>, access checked per mural, deleted with it). Objects that are
+// copied into another mural (paste, import, library, duplicate, publish, template) get their own copy of the file, so
+// they keep working for people without access to the source and after the source mural is deleted.
+function adoptUpload(mid, user, src) {
+  const m = /^\/uploads\/([\w-]+)\/([\w.-]+)$/.exec(typeof src === 'string' ? src : ''); if (!m || m[1] === mid) return src;
+  const from = muralRow(m[1]); if (!from || !roleOf(user, from)) return src; // no access to the source: never copy
+  const file = path.basename(m[2]); const f = path.join(DATA, 'uploads', from.id, file); if (!fs.existsSync(f)) return src;
+  const dir = path.join(DATA, 'uploads', mid); fs.mkdirSync(dir, { recursive: true }); const to = path.join(dir, file); if (!fs.existsSync(to)) fs.copyFileSync(f, to);
+  return `/uploads/${mid}/${file}`;
+}
 function createMural(user, { title, wsId, roomId, objects }) {
   const id = uid(8); const sh = crypto.randomBytes(14).toString('base64url');
   tx(() => {
     db.prepare('INSERT INTO murals(id,ws_id,room_id,title,created_by,created,updated,share_token,state) VALUES(?,?,?,?,?,?,?,?,?)').run(id, wsId, roomId || null, String(title || 'Untitled mural').slice(0, 120), user.id, now(), now(), sh, '{"outline":[]}');
     db.prepare('INSERT INTO mural_members VALUES(?,?,?)').run(id, user.id, 'owner');
     const ins = db.prepare('INSERT INTO objects VALUES(?,?,?,?)');
-    for (const o of objects || []) { o.by = user.id; ins.run(id, o.id, JSON.stringify(o), o.z || 0); }
+    for (const o of objects || []) { o.by = user.id; if (o.src) o.src = adoptUpload(id, user, o.src); ins.run(id, o.id, JSON.stringify(o), o.z || 0); }
   });
   return id;
 }
@@ -513,14 +523,14 @@ function applyOps(mid, user, role, ops, from) {
       if (op.op === 'add' && op.obj && typeof op.obj.id === 'string' && ALLOWED.has(op.obj.type)) {
         const o = cleanFields({ ...op.obj }); if (JSON.stringify(o).length > 400000 || o.id.length > 64) continue;
         const ex = sel.get(mid, o.id); let prevBy = null; if (ex) { const e = J(ex.data, {}); if (e.flock && !fac) { rejected.add(o.id); continue; } if (e.priv && e.priv !== user.id) continue; prevBy = e.by; }
-        o.by = prevBy || (op.restore && o.by) || user.id; if (st.private) o.priv = user.id; else delete o.priv; if (!fac) delete o.flock;
+        o.by = prevBy || (op.restore && o.by) || user.id; if (st.private) o.priv = user.id; else delete o.priv; if (!fac) delete o.flock; if (o.src) o.src = adoptUpload(mid, user, o.src);
         for (const k of ['x', 'y', 'w', 'h']) if (typeof o[k] !== 'number' || !isFinite(o[k])) o[k] = 0;
         put.run(mid, o.id, JSON.stringify(o), +o.z || 0); applied.push({ op: 'add', obj: o }); added++; kinds[o.type] = (kinds[o.type] || 0) + 1;
         echo.push({ op: 'add', obj: o }); // the stored object carries server fields (by, priv, sanitising) the sender does not have yet
       } else if (op.op === 'set' && typeof op.id === 'string' && op.patch && typeof op.patch === 'object') {
         const ex = sel.get(mid, op.id); if (!ex) continue; const e = J(ex.data, {});
         if ((e.flock && !fac) || lockBlocks(e, op)) { rejected.add(op.id); continue; } if (e.priv && e.priv !== user.id) continue;
-        const p = cleanFields({ ...op.patch }); delete p.id; delete p.type; delete p.priv; delete p.by; if (!fac) delete p.flock;
+        const p = cleanFields({ ...op.patch }); delete p.id; delete p.type; delete p.priv; delete p.by; if (!fac) delete p.flock; if (p.src) p.src = adoptUpload(mid, user, p.src);
         if (JSON.stringify(p).length > 400000) continue;
         const o = { ...e, ...p }; for (const k of Object.keys(o)) if (o[k] === null && k !== 'priv') delete o[k];
         put.run(mid, op.id, JSON.stringify(o), +o.z || 0); applied.push({ op: 'set', id: op.id, patch: p });
