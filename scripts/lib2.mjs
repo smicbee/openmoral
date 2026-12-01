@@ -27,7 +27,8 @@ export async function visitorCookie(token, name) {
   const r = await fetch(BASE + '/api/visit/' + token, { method: 'POST', headers: { 'content-type': 'application/json', origin: BASE }, body: JSON.stringify({ name }) });
   if (!r.ok) throw new Error('visit failed ' + r.status); return { cookie: r.headers.get('set-cookie').split(';')[0], id: (await r.json()).user.id, name };
 }
-export const cookieObj = (cookie) => { const [name, ...v] = cookie.split('='); return { name, value: v.join('='), domain: HOST, path: '/', httpOnly: true, secure: BASE.startsWith('https'), sameSite: 'Lax' }; };
+// url form: also valid for host:port instances (a cookie domain cannot carry a port)
+export const cookieObj = (cookie) => { const [name, ...v] = cookie.split('='); return { name, value: v.join('='), url: BASE, httpOnly: true, sameSite: 'Lax' }; };
 export async function pageFor(browser, cookie, label, errors, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, ...opts }); if (cookie) await ctx.addCookies([cookieObj(cookie)]);
   const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(label + ': ' + e.message)); p.on('dialog', (d) => d.accept(d.type() === 'prompt' ? (globalThis.__prompt ?? 'x') : undefined)); p.label = label; return p;

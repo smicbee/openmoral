@@ -10,7 +10,7 @@
 // AI_MODEL must equal its model, AI_KEY is only used to prove the key never reaches a browser). AI settings are still restored afterwards.
 import fs from 'node:fs';
 import { launch } from './pw.mjs';
-import { BASE, readCreds, counter, nodeLogin, call, mkUser, pageFor, openMural, state, commit, sleep, until } from './lib2.mjs';
+import { BASE, readCreds, counter, nodeLogin, call, mkUser, pageFor, openMural, state, commit, sleep, until, boardHash } from './lib2.mjs';
 
 const R = counter(); const errors = []; const T = (+process.env.AI_TIMEOUT || 300) * 1000; const SHOTS = process.env.SHOTS || 'artifacts/ai'; fs.mkdirSync(SHOTS, { recursive: true });
 const KEY = process.env.AI_KEY || 'sk-e2e-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2); // Ollama & co. ignore unknown keys
@@ -88,9 +88,14 @@ try {
     const t0 = Date.now();
     await O.waitForSelector('.ai-job.pv, .ai-job.err', { timeout: T });
     if (await O.locator('.ai-job.err').count()) { const msg = await O.locator('.ai-job.err').textContent(); timings.push([label, Date.now() - t0, 'error']); await O.locator('.ai-job.err button[aria-label="Close"]').click(); throw new Error(msg); }
-    timings.push([label, Date.now() - t0, 'ok']);
+    timings.push([label, Date.now() - t0, 'ok']); const h0 = await boardHash(B);
     if (discard) await O.locator('.ai-job button:has-text("Discard")').click(); else await O.locator('.ai-job .btn.primary:has-text("Accept")').click();
     await O.waitForSelector('.ai-job', { state: 'detached', timeout: 5000 });
+    if (!discard) { // every accepted result: reaches the member, one Undo reverts it there, Redo brings it back
+      const h1 = await until(async () => { const h = await boardHash(B); return h !== h0 ? h : null; }); R.ok(!!h1, `${label}: member sees the accepted result`);
+      await O.locator('button[aria-label="Undo"]').click(); R.ok(await until(async () => (await boardHash(B)) === h0), `${label}: one Undo reverts it for the member`);
+      await O.locator('button[aria-label="Redo"]').click(); R.ok(await until(async () => (await boardHash(B)) === h1), `${label}: Redo re-applies it for the member`);
+    }
   }
   const select = (list) => O.evaluate((l) => window.__nm.getState().select(l), list);
   async function selAction(list, item, sub) {
@@ -112,8 +117,12 @@ try {
     await O.locator('.ai-fly button[aria-label="Close"]').click().catch(() => {});
   });
   await R.step('discard leaves the board unchanged', async () => {
-    const h0 = JSON.stringify(Object.keys((await state(O)).objects).sort()); await selAction(ids.slice(0, 4), 'Summarize'); await finish('summarize (discard)', { discard: true });
-    R.ok(JSON.stringify(Object.keys((await state(O)).objects).sort()) === h0, 'discard: no object added');
+    // the discard path is client-side: with an existing (billed) provider it runs on a canned answer, so every AI action is called only once for real
+    const canned = (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: 'event: result\ndata: ' + JSON.stringify({ result: { summary: 'Canned summary for the discard check' } }) + '\n\n' }) : r.continue());
+    if (EXISTING) await O.route('**/api/murals/*/ai', canned);
+    const h0 = JSON.stringify(Object.keys((await state(O)).objects).sort()); await selAction(ids.slice(0, 4), 'Summarize'); await O.waitForSelector('.ai-job.pv', { timeout: T }); const pv = Object.keys((await state(O)).objects).length;
+    await finish('summarize (discard)', { discard: true }); if (EXISTING) await O.unroute('**/api/murals/*/ai', canned);
+    R.ok(pv === JSON.parse(h0).length + 1 && JSON.stringify(Object.keys((await state(O)).objects).sort()) === h0, 'discard: preview note removed, no object added');
   });
   const textOf = async (p, id) => (await state(p)).objects[id]?.text;
   await R.step('more like these', async () => { const n0 = await count(B); await selAction(ids.slice(0, 2), 'More like these'); await finish('similar'); R.ok(await until(async () => (await count(B)) > n0), 'member sees similar ideas'); });

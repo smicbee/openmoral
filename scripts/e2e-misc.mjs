@@ -12,7 +12,7 @@ await a.goto(BASE + '/'); await a.fill('input[name=email]', creds.email); await 
 await a.click('text=Create new mural'); await a.click('.modal >> text=Blank mural'); await a.waitForSelector('.topbar'); await a.waitForTimeout(600); const mid = a.url().split('/m/')[1];
 // upload image + file
 await a.setInputFiles('input[type=file][accept="image/*"]', '/tmp/nm-test.png'); await a.waitForSelector('.t-image'); await a.waitForTimeout(500); const nat = await a.locator('.t-image img').evaluate((i) => i.naturalWidth); ok(nat > 0, 'image upload: stored and served back (naturalWidth ' + nat + ')');
-await a.setInputFiles('input[type=file]:not([accept])', '/tmp/nm-test.txt'); await a.waitForSelector('.t-file'); ok(true, 'file upload creates file card');
+await a.setInputFiles('input[type=file]:not([accept])', '/tmp/nm-test.txt'); await a.waitForSelector('.t-file'); ok(await a.evaluate(() => Object.values(window.__nm.getState().objects).some((o) => o.type === 'file' && o.name === 'nm-test.txt' && /^\/uploads\//.test(o.src))), 'file upload creates a file object pointing to the upload');
 await a.keyboard.press('Escape'); await a.mouse.click(1300, 150);
 // sticky + library
 await a.dblclick('#viewport', { position: { x: 700, y: 500 } }); await a.waitForSelector('.edit-ta'); await a.keyboard.type('lib-note'); await a.keyboard.press('Enter');
