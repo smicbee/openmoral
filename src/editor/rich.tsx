@@ -17,6 +17,26 @@ export function RichText({ o, style }: any) {
 export const fmt = (cmd: string) => { document.execCommand(cmd, false); };
 export const RT_CMDS: [string, string, string][] = [['bold', 'Bold', 'Bold'], ['italic', 'Italic', 'Italic'], ['underline', 'Underline', 'Underline'], ['strikeThrough', 'Strikethrough', 'Strikethrough'], ['insertUnorderedList', 'Bulleted list', 'List'], ['insertOrderedList', 'Numbered list', 'ListOrdered']];
 
+// text of the current line up to the caret (lines end at <br>, newlines and block elements)
+function lineBeforeCaret(root: HTMLElement) {
+  const s = getSelection(); if (!s || !s.rangeCount || !s.isCollapsed || !root.contains(s.anchorNode)) return null;
+  const r = document.createRange(); r.setStart(root, 0); r.setEnd(s.anchorNode!, s.anchorOffset); const d = document.createElement('div'); d.appendChild(r.cloneContents());
+  d.querySelectorAll('br').forEach((b) => b.replaceWith('\n')); d.querySelectorAll('div,p,li,ul,ol').forEach((b) => b.append('\n'));
+  return (d.textContent || '').split('\n').pop();
+}
+// turn the current line into a list item and drop the typed marker. The list is created first: on an emptied
+// trailing line the browser would otherwise wrap the previous line instead.
+function toList(cmd: string, marker: string, root: HTMLElement) {
+  // a line break typed at the end of a bold/italic run sits inside that run: move it out, otherwise the browser
+  // nests the new list inside the formatting element and the list inherits bold/italic
+  for (const el of [...root.querySelectorAll('b,strong,i,em,u,s,strike,del')].reverse()) { const t = el.lastChild; if (t?.nodeType === 3 && t.textContent!.endsWith('\n') && t.textContent!.length > 0) { t.textContent = t.textContent!.slice(0, -1); el.after('\n'); } }
+  fmt(cmd); const s = getSelection()!; let li: Node | null = s.anchorNode; while (li && li.nodeName !== 'LI') li = li.parentNode; if (!li) return;
+  const w = document.createTreeWalker(li, NodeFilter.SHOW_TEXT); const t = w.nextNode(); if (t && t.textContent!.startsWith(marker)) t.textContent = t.textContent!.slice(marker.length);
+  const list = li.parentNode as Node; let prev: Node | null = list?.previousSibling || null; while (prev && prev.nodeType !== 3) prev = prev.lastChild;
+  if (prev?.textContent!.endsWith('\n')) prev.textContent = prev.textContent!.slice(0, -1); // the line break is now the list boundary
+  const r = document.createRange(); if ((li.textContent || '').length && t) r.setStart(t, 0); else { (li as HTMLElement).innerHTML = '<br>'; r.setStart(li, 0); }
+  r.collapse(true); s.removeAllRanges(); s.addRange(r); // caret where the marker was
+}
 export function RichEdit({ o, style, onDone }: any) {
   const ref = useRef<HTMLDivElement>(null); const done = useRef(false);
   useEffect(() => {
@@ -41,10 +61,9 @@ export function RichEdit({ o, style, onDone }: any) {
     if (e.key === 'Enter' && !e.shiftKey && !inList && (o.type === 'sticky' || o.type === 'shape')) { e.preventDefault(); finish(o.mm ? 'enter' : undefined); return; }
     if (e.key === 'Tab' && (o.type === 'sticky' || o.mm) && !inList) { e.preventDefault(); finish('tab'); return; }
     if (e.key === 'Tab' && inList) { e.preventDefault(); fmt(e.shiftKey ? 'outdent' : 'indent'); return; }
-    if (e.key === ' ') { // markdown-style list shortcuts: "* ", "- ", "1. "
-      const s = getSelection(); const n = s?.anchorNode; if (!s || !n || n.nodeType !== 3 || !s.isCollapsed) return;
-      const before = (n.textContent || '').slice(0, s.anchorOffset); const ul = before === '*' || before === '-', ol = before === '1.';
-      if ((ul || ol) && !n.previousSibling && !inList) { e.preventDefault(); const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, s.anchorOffset); r.deleteContents(); fmt(ul ? 'insertUnorderedList' : 'insertOrderedList'); }
+    if (e.key === ' ' && !inList) { // markdown-style list shortcuts at the start of any line: "* ", "- ", "1. "
+      const marker = lineBeforeCaret(ref.current!); const ul = marker === '*' || marker === '-', ol = marker === '1.';
+      if (ul || ol) { e.preventDefault(); toList(ul ? 'insertUnorderedList' : 'insertOrderedList', marker, ref.current!); }
     }
   };
   return <div ref={ref} className="edit-ta rich-edit txt" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" style={style} spellCheck={false}
