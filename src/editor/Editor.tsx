@@ -7,6 +7,7 @@ import FormatBar, { alignOps, duplicate, groupOps, layerOps, lockOps } from './f
 import { TemplatePicker } from '../pages/Dashboard';
 import { STICKY, PALETTE, objBounds, unionBounds } from './geometry';
 import { isMM, addMMChild } from './mindmap';
+import { AiFlyout, AiJobBar, CommandPalette, aiCommands, aiMenuItems, loadAi, discardAi } from './ai';
 import { exportCSV, exportJSON, exportPDF, exportPNG, exportSVG, exportHTMLZip, exportPPTX } from './export';
 import { ActivityPanel, AreasPanel, CommentComposer, CommentThread, CommentsPanel, Confetti, FindBar, IconsPanel, LibraryPanel, Minimap, OutlinePanel, PresentBar, ShapesPanel, ShareModal, ShortcutsModal, TimerBadge, TimerModal, UsersPanel, VoteBar, VoteBegin, VoteDelete, VoteResults, VoteStartModal, ROLE_LABEL } from './panels';
 
@@ -20,7 +21,7 @@ export default function Editor({ id, me }: { id: string; me: any }) {
   const [find, setFind] = useState(false); const [showMap, setShowMap] = useState(() => innerWidth > 900); const [titleEdit, setTitleEdit] = useState(false); const fileRef = useRef<HTMLInputElement>(null); const imgRef = useRef<HTMLInputElement>(null);
   const [rooms, setRooms] = useState<any[]>([]); const [shareTab, setShareTab] = useState('share'); const laserOn = useRef(false); const uploadPos = useRef<any>(null);
 
-  useEffect(() => { useE.getState().disconnect(); useE.setState({ objects: {}, sel: [], undoS: [], redoS: [], status: 'connecting', comments: [], sessions: [], timer: null, state: { outline: [] }, tool: 'select', view: { x: 0, y: 0, z: 1 }, you: null, panel: null, presenting: false, following: null, votingUi: null, openComment: null, commentDraft: null, editing: null }); api('/murals/' + id).then((d) => { setMeta(d.mural); if (d.mural.role === 'owner' && !me.isGuest) api(`/workspaces/${d.mural.wsId}/rooms`).then((r) => setRooms(r.rooms)).catch(() => {}); /* rooms only feed “Move to room” (owners) */ }).catch(() => useE.setState({ status: 'denied' })); useE.getState().connect(id); return () => useE.getState().disconnect(); }, [id]);
+  useEffect(() => { useE.getState().disconnect(); useE.setState({ objects: {}, sel: [], undoS: [], redoS: [], status: 'connecting', comments: [], sessions: [], timer: null, state: { outline: [] }, tool: 'select', view: { x: 0, y: 0, z: 1 }, you: null, panel: null, presenting: false, following: null, votingUi: null, openComment: null, commentDraft: null, editing: null }); api('/murals/' + id).then((d) => { setMeta(d.mural); if (d.mural.role === 'owner' && !me.isGuest) api(`/workspaces/${d.mural.wsId}/rooms`).then((r) => setRooms(r.rooms)).catch(() => {}); /* rooms only feed “Move to room” (owners) */ }).catch(() => useE.setState({ status: 'denied' })); useE.getState().connect(id); loadAi(id); return () => { discardAi(); useE.setState({ aiJob: null, ai: null }); useE.getState().disconnect(); }; }, [id]);
   useEffect(() => { document.title = (S.title || 'Mural') + ' – OpenMoral'; return () => { document.title = 'OpenMoral'; }; }, [S.title]);
   // initial fit once the first hello arrives
   const fitted = useRef(false); useEffect(() => { if (S.you && !fitted.current) { fitted.current = true; setTimeout(() => { const o = Object.values(useE.getState().objects); if (o.length) useE.getState().fitAll(); else useE.setState({ view: { x: innerWidth / 2 - 100, y: innerHeight / 2 - 100, z: 1 } }); }, 50); } }, [S.you]);
@@ -57,7 +58,7 @@ export default function Editor({ id, me }: { id: string; me: any }) {
         if (k === 'g') { e.preventDefault(); groupOps(!e.shiftKey); return; } if (k === 'l' && e.shiftKey) { e.preventDefault(); lockOps(!E.sel.every((i: string) => E.objects[i]?.locked)); return; }
         if (e.key === ']') { e.preventDefault(); layerOps(e.shiftKey ? 'front' : 'forward'); return; } if (e.key === '[') { e.preventDefault(); layerOps(e.shiftKey ? 'back' : 'backward'); return; }
         if (k === 'f') { e.preventDefault(); setFind(true); return; } if (k === '0') { e.preventDefault(); E.fitAll(); return; }
-        if (k === 'k') return; return;
+        if (k === 'k') { e.preventDefault(); setModal('palette'); return; } return;
       }
       if (e.altKey && e.code === 'Digit1') { e.preventDefault(); E.fitAll(); return; } if (e.altKey && e.code === 'Digit2') { e.preventDefault(); E.fitSel(); return; } if (e.altKey && e.code === 'KeyZ') { E.zoomBy(0.8); return; }
       if (e.key === '?') { setModal('keys'); return; }
@@ -100,6 +101,7 @@ export default function Editor({ id, me }: { id: string; me: any }) {
       { label: 'Align', icon: 'AlignStartVertical', disabled: os.length < 2 || !edit, sub: [['left', 'Align left'], ['center', 'Align center'], ['right', 'Align right'], ['top', 'Align top'], ['middle', 'Align middle'], ['bottom', 'Align bottom']].map(([k, l]) => ({ label: l, onClick: () => alignOps(k) })) },
       { label: 'Distribute', icon: 'AlignHorizontalSpaceAround', disabled: os.length < 3 || !edit, sub: [{ label: 'Horizontally', onClick: () => alignOps('dist-h') }, { label: 'Vertically', onClick: () => alignOps('dist-v') }] },
       stickies && { label: 'React', icon: 'SmilePlus', disabled: !edit, sub: ['👍', '❤️', '😂', '🎉', '👏', '🤔'].map((em) => ({ label: em, onClick: () => E.send({ t: 'react', id: os[0].id, emoji: em }) })) }, { divider: true },
+      E.ai?.available && edit && { label: 'AI actions', icon: 'Sparkles', sub: aiMenuItems() }, E.ai?.available && edit && { divider: true },
       { label: 'Add comment', icon: 'MessageSquarePlus', onClick: () => { const b = unionBounds(os, E.objects)!; useE.setState({ commentDraft: { x: b.x + b.w, y: b.y, objId: os.length === 1 ? os[0].id : null } }); } },
       E.fac() && { label: 'Add to outline', icon: 'ListTree', onClick: () => { const o = os.length === 1 ? os[0] : null; const steps = E.state.outline || []; E.send({ t: 'state', outline: [...steps, { id: rid(), title: (o?.title || o?.text || `Step ${steps.length + 1}`).split('\n')[0].slice(0, 40), objId: o?.type === 'area' ? o.id : null, rect: unionBounds(os, E.objects), hidden: false }] }); E.toastMsg('Added to outline'); } },
       { label: 'Zoom to selection', icon: 'ZoomIn', shortcut: 'Alt+2', onClick: () => E.fitSel() }, { label: 'Save to content library', icon: 'BookmarkPlus', onClick: async () => { const name = prompt('Name for the saved content', (os[0].text || os[0].title || 'Saved content').slice(0, 30)); if (name) { await api('/library', { body: { name, objects: os } }); E.toastMsg('Saved to content library'); } } },
@@ -111,6 +113,7 @@ export default function Editor({ id, me }: { id: string; me: any }) {
   if (S.status === 'denied') return <div className="auth-wrap single"><div className="auth-card"><h2>No access to this mural</h2><p className="muted">It may not exist, or you do not have permission to open it.</p><a className="btn primary" href="/" onClick={(e) => { e.preventDefault(); go('/'); }}>Back to dashboard</a></div></div>;
   const role = S.role; const fac = S.fac(); const edit = S.canEdit(); const active = S.sessions.find((s: any) => s.status === 'active');
   const tools: any[] = [
+    ...(S.ai?.available ? [{ id: 'ai', icon: 'Sparkles', label: 'AI assist', key: '', click: () => { setFly(fly === 'ai' ? null : 'ai'); loadAi(id); }, edit: true }] : []),
     { id: 'select', icon: 'MousePointer2', label: 'Select', key: 'V', click: () => { useE.setState({ tool: 'select' }); setFly(null); } },
     { id: 'hand', icon: 'Hand', label: 'Hand (pan the canvas)', key: 'Space', click: () => { useE.setState({ tool: S.tool === 'hand' ? 'select' : 'hand' }); setFly(null); } },
     { id: 'sticky', icon: 'StickyNote', label: 'Sticky note', key: MAC ? '⌃⌥N' : 'Ctrl+Alt+N', click: () => { useE.setState({ tool: 'sticky' }); setFly('sticky'); }, edit: true },
@@ -200,6 +203,7 @@ export default function Editor({ id, me }: { id: string; me: any }) {
         {fly === 'sticky' && <div className="flyout"><div className="flyout-head"><b>Sticky notes</b><button className="icon-btn sm" onClick={closeFly}><Icon name="X" size={15} /></button></div><div className="sw-grid">{Object.entries(STICKY).map(([k, v]) => <button key={k} title={k[0].toUpperCase() + k.slice(1)} className={'sw sq' + (S.toolOpts.stickyColor === k ? ' on' : '')} style={{ background: v }} onClick={() => { useE.setState({ toolOpts: { ...S.toolOpts, stickyColor: k }, tool: 'sticky' }); if (S.sel.length === 1 && S.objects[S.sel[0]]?.type === 'sticky') S.commit([{ op: 'set', id: S.sel[0], patch: { color: v } }]); }} />)}</div>
           <div className="sec-label">Shape</div><div className="row">{[['square', 'Square', 'Square'], ['rect', 'Rectangle', 'RectangleHorizontal'], ['circle', 'Circle', 'Circle']].map(([k, l, ic]) => <button key={k} title={l} className={'fb-btn' + (S.toolOpts.stickyShape === k ? ' on' : '')} onClick={() => useE.setState({ toolOpts: { ...S.toolOpts, stickyShape: k }, tool: 'sticky' })}><Icon name={ic} size={18} /></button>)}</div><p className="muted small pad">Click the canvas to place. Double-click anywhere to add one fast.</p></div>}
         {fly === 'text' && <div className="flyout"><div className="flyout-head"><b>Text</b><button className="icon-btn sm" onClick={closeFly}><Icon name="X" size={15} /></button></div>{[['title', 'Title', 'Heading1'], ['heading', 'Heading', 'Heading2'], ['paragraph', 'Paragraph', 'Pilcrow'], ['textbox', 'Text box', 'TextCursorInput']].map(([k, l, ic]) => <button key={k} className={'fly-item' + (S.toolOpts.textKind === k ? ' on' : '')} onClick={() => useE.setState({ toolOpts: { ...S.toolOpts, textKind: k }, tool: 'text' })}><Icon name={ic} size={20} /><span><b>{l}</b></span></button>)}</div>}
+        {fly === 'ai' && <AiFlyout onClose={closeFly} me={me} />}
         {fly === 'shapes' && <ShapesPanel onClose={closeFly} />}
         {fly === 'icons' && <IconsPanel onClose={closeFly} onPick={(n: string) => { useE.setState({ tool: 'icon', toolOpts: { ...S.toolOpts, icon: n } }); closeFly(); }} />}
         {fly === 'areas' && <AreasPanel onClose={closeFly} />}
@@ -218,6 +222,7 @@ export default function Editor({ id, me }: { id: string; me: any }) {
         {S.banner && <div className={'banner' + (S.banner.keep ? ' keep' : '')}><Icon name="Megaphone" size={16} />{S.banner.msg}{S.banner.mine && <button className="btn sm" onClick={() => { S.send({ t: 'fx', kind: 'control', on: false }); useE.setState({ control: false, banner: null }); }}>Stop</button>}{S.banner.keep && !S.banner.mine && <button className="btn sm" onClick={() => useE.setState({ following: null, banner: null })}>Leave</button>}</div>}
         {S.status === 'reconnecting' && <div className="banner warn"><Icon name="WifiOff" size={16} />Connection lost. Reconnecting…</div>}
         {S.toast && <div className={'toast ' + (S.toast.kind || '')} role="status">{S.toast.msg}</div>}
+        {!S.presenting && <AiJobBar />}
         {S.following && S.users.find((u: any) => u.cid === S.following) && !S.banner?.keep && <div className="banner"><Icon name="Eye" size={16} />Following {S.users.find((u: any) => u.cid === S.following)?.name}<button className="btn sm" onClick={() => useE.setState({ following: null })}>Stop following</button></div>}
         {S.presenting && <PresentBar />}
         {!S.presenting && <div className="bottom-left">
@@ -245,6 +250,11 @@ export default function Editor({ id, me }: { id: string; me: any }) {
     {menu?.kind === 'zoom' && <Menu items={zoomMenu} onClose={() => setMenu(null)} style={{ left: menu.x, top: menu.y }} />}
     {modal === 'share' && <ShareModal id={id} initialTab={shareTab} onClose={() => { setModal(null); setShareTab('share'); }} />}
     {modal === 'keys' && <ShortcutsModal onClose={() => setModal(null)} />}
+    {modal === 'palette' && <CommandPalette onClose={() => setModal(null)} commands={[...aiCommands(() => setFly('ai')),
+      { label: 'Zoom to fit', icon: 'Maximize', group: 'View', run: () => useE.getState().fitAll() }, { label: 'Zoom to selection', icon: 'ZoomIn', group: 'View', disabled: !S.sel.length, run: () => useE.getState().fitSel() },
+      { label: 'Find on board', icon: 'Search', group: 'View', run: () => setFind(true) }, { label: showMap ? 'Hide mini-map' : 'Show mini-map', icon: 'Map', group: 'View', run: () => setShowMap(!showMap) },
+      { label: 'Insert template…', icon: 'LayoutTemplate', group: 'Insert', disabled: !edit, run: () => setModal('templates') }, { label: 'Comments', icon: 'MessageSquareText', group: 'Panels', run: () => togglePanel('comments') },
+      { label: 'Activity log', icon: 'History', group: 'Panels', run: () => togglePanel('activity') }, { label: 'Keyboard shortcuts', icon: 'Keyboard', group: 'Help', run: () => setModal('keys') }]} />}
     {modal === 'timer' && <TimerModal onClose={() => setModal(null)} />}
     {modal === 'voteStart' && <VoteStartModal onClose={() => setModal(null)} />}
     {(modal === 'voteResults' || S.votingUi?.results) && <VoteResults onClose={() => { setModal(null); useE.setState({ votingUi: S.votingUi?.begun ? S.votingUi : null }); }} />}

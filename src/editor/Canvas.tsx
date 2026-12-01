@@ -65,7 +65,7 @@ export function EditArea({ o, field = 'text', style, onDone, placeholder }: any)
 function ObjViewRaw({ o, editing, voteInfo, hl }: any) {
   const E = useE.getState();
   const base: React.CSSProperties = { left: o.x, top: o.y, width: o.w, height: o.h, transform: o.rot ? `rotate(${o.rot}deg)` : undefined, zIndex: Math.round(o.z || 0) + 1000 };
-  let inner: any = null; let cls = 'obj t-' + o.type; if (o.locked || o.flock) cls += ' locked'; if (hl) cls += ' hl';
+  let inner: any = null; let cls = 'obj t-' + o.type; if (o.locked || o.flock) cls += ' locked'; if (hl) cls += ' hl'; if (o._pv) cls += ' ai-pv';
   const bubble = voteInfo?.mine ? <div className="vote-bubble" data-vb={o.id} title="Click to remove your vote">{voteInfo.mine}</div> : voteInfo?.total != null ? <div className="vote-total" title="Total votes">{voteInfo.total}</div> : null;
   if (o.type === 'sticky') {
     const fs = fitFont(o.text, o.w, o.h, o.fs || 18);
@@ -73,6 +73,7 @@ function ObjViewRaw({ o, editing, voteInfo, hl }: any) {
     inner = <div className="sticky-in" style={{ background: o.color, borderRadius: o.shape === 'circle' ? '50%' : 3, border: o.border ? '2px solid rgba(0,0,0,.35)' : undefined }}>
       {editing ? <RichEdit o={o} style={textStyle({ ...o, fs }, { alignSelf: 'center' })} onDone={(v: string, next: string) => { if (next === 'tab') { const n = E.mk('sticky', { ...defaults('sticky', { color: Object.keys(STICKY).find((k) => STICKY[k] === o.color) || 'yellow', shape: o.shape }), x: o.x + o.w + 30, y: o.y, color: o.color }); E.commit([{ op: 'add', obj: n }]); E.select([n.id]); useE.setState({ editing: n.id }); } }} />
         : <RichText o={o} style={textStyle({ ...o, fs })} />}
+      {o.tag && <span className="sticky-tag" title={'Tag: ' + o.tag}>{o.tag}</span>}
       {react && react.length > 0 && <div className="reacts">{react.map(([em, u]: any) => <button key={em} className={'react-chip' + (u.includes(E.you?.id) ? ' me' : '')} onPointerDown={(e) => e.stopPropagation()} onClick={() => E.send({ t: 'react', id: o.id, emoji: em })}>{em} {u.length}</button>)}</div>}</div>;
   } else if (o.type === 'text') {
     const lh = o.kind === 'emoji' ? 1.1 : 1.25;
