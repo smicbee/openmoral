@@ -4,7 +4,7 @@ const COLOR = /^(#[0-9a-fA-F]{3,8}|none|transparent|rgba?\(\s*[\d.]+%?\s*,\s*[\d
 const COLOR_KEYS = ['color', 'fill', 'stroke', 'tc', 'hlc'];
 const SRC = /^(\/uploads\/[\w-]+\/[\w.-]+|data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+)$/;
 const TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'ul', 'ol', 'li', 'br', 'div', 'p']);
-const STR_MAX = { text: 20000, title: 500, name: 300, alt: 500, label: 500 };
+const STR_MAX = { text: 20000, title: 500, name: 300, alt: 500, label: 500, tag: 60 };
 
 // Allow-list HTML sanitiser for rich text: keeps only formatting tags, strips every attribute,
 // escapes any other markup. Output is safe to assign to innerHTML.
@@ -27,6 +27,7 @@ export function cleanFields(o) {
   if ('html' in o && o.html !== null) { o.html = cleanHtml(o.html); if (!('text' in o)) o.text = htmlToText(o.html); }
   for (const [k, max] of Object.entries(STR_MAX)) if (k in o && o[k] !== null) o[k] = String(o[k]).slice(0, max);
   for (const k of ['x', 'y', 'w', 'h', 'z', 'rot', 'fs', 'sw']) if (k in o && o[k] !== null && (typeof o[k] !== 'number' || !isFinite(o[k]))) delete o[k];
+  delete o._pv; // local AI-preview marker, never stored
   if ('icon' in o && typeof o.icon === 'string') o.icon = o.icon.replace(/[^\w-]/g, '').slice(0, 60);
   return o;
 }

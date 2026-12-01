@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws';
 import { db, DATA, uid, now, tx, hashPw, checkPw, sha, PALETTE } from './db.js';
 import { TEMPLATES, buildTemplate } from './templates.js';
 import { cleanFields, cleanColor } from './sanitize.js';
+import { mountAi } from './ai.js';
 
 const PORT = +process.env.PORT || 3041;
 const DIST = path.resolve(process.cwd(), 'dist');
@@ -201,7 +202,7 @@ app.post('/api/auth/register', (req, res) => {
   const id = uid();
   tx(() => {
     db.prepare('INSERT INTO users(id,email,name,pw,color,created) VALUES(?,?,?,?,?,?)').run(id, em, String(name).trim().slice(0, 60), hashPw(password), PALETTE[crypto.randomInt(PALETTE.length)], now());
-    const ws = uid(); db.prepare('INSERT INTO workspaces VALUES(?,?,?,?)').run(ws, `${String(name).trim().split(' ')[0]}'s workspace`, id, now());
+    const ws = uid(); db.prepare('INSERT INTO workspaces(id,name,owner,created) VALUES(?,?,?,?)').run(ws, `${String(name).trim().split(' ')[0]}'s workspace`, id, now());
     db.prepare('INSERT INTO ws_members VALUES(?,?,?)').run(ws, id, 'owner');
     db.prepare('INSERT INTO rooms(id,ws_id,name,color,private,created,created_by) VALUES(?,?,?,?,0,?,?)').run(uid(), ws, 'General', '#3E63DD', now(), id);
     if (i.workspace_id) db.prepare('INSERT OR IGNORE INTO ws_members VALUES(?,?,?)').run(i.workspace_id, id, i.role || 'member');
@@ -227,7 +228,7 @@ app.delete('/api/admin/users/:id', auth, adminOnly, (req, res) => {
       for (const m of db.prepare('SELECT id FROM murals WHERE ws_id=?').all(w.id)) { for (const t of ['objects', 'comments', 'vote_sessions', 'activity', 'mural_members', 'stars', 'recents']) db.prepare(`DELETE FROM ${t} WHERE mural_id=?`).run(m.id); db.prepare('DELETE FROM murals WHERE id=?').run(m.id); fs.rmSync(path.join(DATA, 'uploads', m.id), { recursive: true, force: true }); }
       db.prepare('DELETE FROM room_members WHERE room_id IN (SELECT id FROM rooms WHERE ws_id=?)').run(w.id); db.prepare('DELETE FROM rooms WHERE ws_id=?').run(w.id); db.prepare('DELETE FROM ws_members WHERE ws_id=?').run(w.id); db.prepare('DELETE FROM workspaces WHERE id=?').run(w.id);
     }
-    db.prepare("DELETE FROM votes WHERE user_id=?").run(u.id); for (const t of ['sessions', 'ws_members', 'mural_members', 'stars', 'recents', 'library', 'room_members']) db.prepare(`DELETE FROM ${t} WHERE user_id=?`).run(u.id);
+    db.prepare("DELETE FROM votes WHERE user_id=?").run(u.id); for (const t of ['sessions', 'ws_members', 'mural_members', 'stars', 'recents', 'library', 'room_members', 'ai_usage']) db.prepare(`DELETE FROM ${t} WHERE user_id=?`).run(u.id);
     db.prepare('DELETE FROM invites WHERE used_by=?').run(u.id); db.prepare('DELETE FROM users WHERE id=?').run(u.id);
   });
   fs.rmSync(path.join(AVA_DIR, u.id + '.png'), { force: true });
@@ -251,7 +252,7 @@ app.get('/api/workspaces', auth, (req, res) => {
 });
 app.post('/api/workspaces', auth, (req, res) => {
   if (req.user.is_guest) return res.status(403).json({ error: 'forbidden' });
-  const id = uid(); tx(() => { db.prepare('INSERT INTO workspaces VALUES(?,?,?,?)').run(id, String(req.body.name || 'New workspace').slice(0, 60), req.user.id, now()); db.prepare('INSERT INTO ws_members VALUES(?,?,?)').run(id, req.user.id, 'owner'); db.prepare('INSERT INTO rooms(id,ws_id,name,color,private,created,created_by) VALUES(?,?,?,?,0,?,?)').run(uid(), id, 'General', '#3E63DD', now(), req.user.id); });
+  const id = uid(); tx(() => { db.prepare('INSERT INTO workspaces(id,name,owner,created) VALUES(?,?,?,?)').run(id, String(req.body.name || 'New workspace').slice(0, 60), req.user.id, now()); db.prepare('INSERT INTO ws_members VALUES(?,?,?)').run(id, req.user.id, 'owner'); db.prepare('INSERT INTO rooms(id,ws_id,name,color,private,created,created_by) VALUES(?,?,?,?,0,?,?)').run(uid(), id, 'General', '#3E63DD', now(), req.user.id); });
   res.json({ id });
 });
 app.get('/api/workspaces/:id/members', auth, (req, res) => {
@@ -467,6 +468,7 @@ app.get('/api/embed/:token', (req, res) => { const m = embedMural(req.params.tok
 
 /* ---------- static ---------- */
 app.use('/assets', express.static(path.join(DIST, 'assets'), { immutable: true, maxAge: '30d', fallthrough: false })); // missing chunk -> 404, never index.html
+mountAi(app, { auth, adminOnly, need, RANK });
 app.use(express.static(DIST, { index: false, maxAge: '5m' }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'not found' }));
 const APP_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' __WS__; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
