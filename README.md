@@ -6,6 +6,7 @@
 
 ![Dashboard](docs/screenshots/dashboard.png)
 ![Editor](docs/screenshots/editor.png)
+![AI assist: clusters, translation, sentiment tags and a generated flow chart](docs/screenshots/ai-overview.png)
 
 ## Features
 - Infinite canvas: sticky notes, text, shapes, icons, tables, areas, images, connectors, freehand drawing, mind maps

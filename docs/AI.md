@@ -4,6 +4,10 @@ OpenMoral can call a large language model to help with boards. The feature is **
 
 ## What it does
 
+![Clusters with tags and a generated flow chart](screenshots/ai-overview.png)
+![Board generated from a one-line prompt](screenshots/ai-board.png)
+
+
 | Function | Where | Input | Result on the board |
 |---|---|---|---|
 | Generate ideas | Toolbar → **AI assist** → *Ideas* | prompt (+ selection as context) | 3–20 sticky notes |
