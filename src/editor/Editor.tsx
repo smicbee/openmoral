@@ -28,6 +28,7 @@ export default function Editor({ id, me }: { id: string; me: any }) {
   // broadcast own viewport
   // take-control
   useEffect(() => { if (S.control) S.send({ t: 'fx', kind: 'control', on: true, v: useE.getState().view }); }, [S.control]);
+  useEffect(() => { const E = useE.getState(); const g = ({ sticky: 'sticky', text: 'text', shape: 'shapes', connector: 'shapes', line: 'shapes', icon: 'icon', area: 'area', table: 'table', draw: 'draw', mindmap: 'mindmap' } as any)[E.tool]; if (g && E.toolHidden(g)) { useE.setState({ tool: 'select' }); setFly(null); } }, [S.state.toolbarHidden, S.tool, S.role]);
   useEffect(() => { if (!S.toast) return; const t = setTimeout(() => useE.setState({ toast: null }), 3500); return () => clearTimeout(t); }, [S.toast]);
 
   /* uploads */
@@ -49,7 +50,10 @@ export default function Editor({ id, me }: { id: string; me: any }) {
   useEffect(() => {
     const kd = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement; if (t.matches?.('input,textarea,select,[contenteditable="true"]')) return; const E = useE.getState(); const mod = e.ctrlKey || e.metaKey; const k = e.key.toLowerCase();
-      if (mod && e.altKey) { const m: any = { KeyN: () => E.canEdit() && place('sticky', { shape: 'square' }), KeyM: () => place('sticky', { shape: 'rect' }), KeyX: () => place('sticky', { shape: 'circle' }), KeyH: () => place('text', { kind: 'title' }), KeyT: () => place('text', { kind: 'textbox' }), KeyR: () => place('shape', { shape: 'rect' }), KeyO: () => place('shape', { shape: 'ellipse' }), KeyL: () => useE.setState({ tool: 'line' }), KeyC: () => useE.setState({ tool: 'connector' }), KeyU: () => imgRef.current?.click(), Digit0: () => E.zoomBy(1 / E.view.z) }; if (m[e.code]) { e.preventDefault(); m[e.code](); return; } }
+      if (mod && e.altKey) {
+        const m: any = { KeyN: () => place('sticky', { shape: 'square' }), KeyM: () => place('sticky', { shape: 'rect' }), KeyX: () => place('sticky', { shape: 'circle' }), KeyH: () => place('text', { kind: 'title' }), KeyT: () => place('text', { kind: 'textbox' }), KeyR: () => place('shape', { shape: 'rect' }), KeyO: () => place('shape', { shape: 'ellipse' }), KeyL: () => useE.setState({ tool: 'line' }), KeyC: () => useE.setState({ tool: 'connector' }), KeyU: () => imgRef.current?.click(), Digit0: () => E.zoomBy(1 / E.view.z) };
+        const toolOf: any = { KeyN: 'sticky', KeyM: 'sticky', KeyX: 'sticky', KeyH: 'text', KeyT: 'text', KeyR: 'shapes', KeyO: 'shapes', KeyL: 'shapes', KeyC: 'shapes', KeyU: 'image' }; // creation shortcuts need edit rights and a visible tool
+        if (m[e.code]) { e.preventDefault(); if (toolOf[e.code] && (!E.canEdit() || E.toolHidden(toolOf[e.code]))) return; m[e.code](); return; } }
       if (mod && !e.altKey) {
         if (k === 'z') { e.preventDefault(); e.shiftKey ? E.redo() : E.undo(); return; } if (k === 'y') { e.preventDefault(); E.redo(); return; }
         if (k === 'c') { e.preventDefault(); E.copy(); return; } if (k === 'x') { e.preventDefault(); E.copy(true); return; } if (k === 'v') return; // paste event
@@ -67,10 +71,10 @@ export default function Editor({ id, me }: { id: string; me: any }) {
       if (e.key === 'Enter' && E.sel.length === 1) { const o = E.objects[E.sel[0]]; if (o && TEXTY.has(o.type) && !o.locked) { e.preventDefault(); useE.setState({ editing: o.id }); } return; }
       if (e.key.startsWith('Arrow') && E.sel.length && !E.presenting) { e.preventDefault(); const st = e.shiftKey ? 20 : 2; const dx = e.key === 'ArrowLeft' ? -st : e.key === 'ArrowRight' ? st : 0, dy = e.key === 'ArrowUp' ? -st : e.key === 'ArrowDown' ? st : 0; const ops: any[] = []; for (const i of E.sel) { const o = E.objects[i]; if (!o || o.locked || (o.flock && !E.fac())) continue; if (o.type === 'connector') { const p: any = {}; if (!o.a.id) p.a = { x: o.a.x + dx, y: o.a.y + dy }; if (!o.b.id) p.b = { x: o.b.x + dx, y: o.b.y + dy }; if (p.a || p.b) ops.push({ op: 'set', id: i, patch: p }); } else ops.push({ op: 'set', id: i, patch: { x: o.x + dx, y: o.y + dy } }); } E.commit(ops); return; }
       if (e.key === 'Tab' && E.sel.length === 1 && isMM(E.objects[E.sel[0]]) && E.canEdit()) { e.preventDefault(); addMMChild(E.sel[0]); return; }
-      if (e.key === 'Tab' && E.sel.length === 1 && E.objects[E.sel[0]]?.type === 'sticky') { e.preventDefault(); const o = E.objects[E.sel[0]]; const n = E.mk('sticky', { ...o, id: undefined, text: '', x: o.x + o.w + 30, reactions: undefined, grp: undefined, locked: undefined }); delete n.reactions; n.id = rid(); n.z = E.nextZ(); E.commit([{ op: 'add', obj: n }]); E.select([n.id]); useE.setState({ editing: n.id }); return; }
+      if (e.key === 'Tab' && E.sel.length === 1 && E.objects[E.sel[0]]?.type === 'sticky' && E.canEdit() && !E.toolHidden('sticky')) { e.preventDefault(); const o = E.objects[E.sel[0]]; const n = E.mk('sticky', { ...o, id: undefined, text: '', x: o.x + o.w + 30, reactions: undefined, grp: undefined, locked: undefined }); delete n.reactions; n.id = rid(); n.z = E.nextZ(); E.commit([{ op: 'add', obj: n }]); E.select([n.id]); useE.setState({ editing: n.id }); return; }
       if (e.key === 'h' && !mod && !e.altKey && E.fac()) { if (e.repeat) return; laserHeld.current = true; E.setLaser(true); return; }
       if (e.key === 'z' && !mod) { E.zoomBy(1.25); return; }
-      if (!e.shiftKey && !e.altKey) { if (k === 'd') { useE.setState({ tool: E.tool === 'draw' ? 'select' : 'draw' }); setFly(E.tool === 'draw' ? null : 'draw'); return; } if (k === 'c') { useE.setState({ tool: 'comment' }); return; } if (k === 'v') { useE.setState({ tool: 'select' }); return; } }
+      if (!e.shiftKey && !e.altKey) { if (k === 'd') { if (!E.canEdit() || E.toolHidden('draw')) return; useE.setState({ tool: E.tool === 'draw' ? 'select' : 'draw' }); setFly(E.tool === 'draw' ? null : 'draw'); return; } if (k === 'c') { useE.setState({ tool: 'comment' }); return; } if (k === 'v') { useE.setState({ tool: 'select' }); return; } }
     };
     const ku = (e: KeyboardEvent) => { if ((e.key === 'h' || e.key === 'H') && laserHeld.current) { laserHeld.current = false; if (!laserLatched.current) useE.getState().setLaser(false); } };
     const paste = async (e: ClipboardEvent) => {
@@ -90,7 +94,7 @@ export default function Editor({ id, me }: { id: string; me: any }) {
   const selOf = () => { const E = useE.getState(); return E.sel.map((i: string) => E.objects[i]).filter(Boolean); };
   const ctxItems = (): any[] => {
     const E = useE.getState(); const os = selOf(); const mod = MAC ? '⌘' : 'Ctrl+'; const w = E.ctxWorld || E.viewCenter(); const edit = E.canEdit();
-    if (!os.length) return [{ label: 'Add sticky note here', icon: 'StickyNote', disabled: !edit, onClick: () => { const base = defaults('sticky', { color: E.toolOpts.stickyColor }); const o = E.mk('sticky', { ...base, x: Math.round(w.x - 69), y: Math.round(w.y - 69) }); E.commit([{ op: 'add', obj: o }]); E.select([o.id]); useE.setState({ editing: o.id }); } }, { label: 'Add comment', icon: 'MessageSquarePlus', onClick: () => useE.setState({ commentDraft: { x: w.x, y: w.y } }) }, { divider: true },
+    if (!os.length) return [{ label: 'Add sticky note here', icon: 'StickyNote', disabled: !edit || E.toolHidden('sticky'), onClick: () => { const base = defaults('sticky', { color: E.toolOpts.stickyColor }); const o = E.mk('sticky', { ...base, x: Math.round(w.x - 69), y: Math.round(w.y - 69) }); E.commit([{ op: 'add', obj: o }]); E.select([o.id]); useE.setState({ editing: o.id }); } }, { label: 'Add comment', icon: 'MessageSquarePlus', onClick: () => useE.setState({ commentDraft: { x: w.x, y: w.y } }) }, { divider: true },
       { label: 'Paste', icon: 'ClipboardPaste', shortcut: mod + 'V', disabled: !edit || !E.clipboard.length, onClick: () => E.pasteObjs(E.clipboard, w) }, { label: 'Select all', icon: 'BoxSelect', shortcut: mod + 'A', onClick: () => E.select((Object.values(E.objects) as any[]).filter((o) => !(o.locked || o.flock)).map((o) => o.id)) }, { divider: true }, { label: 'Zoom to fit', icon: 'Maximize', shortcut: 'Alt+1', onClick: () => E.fitAll() }];
     const lockedAll = os.every((o: any) => o.locked); const frozenAll = os.every((o: any) => E.frozen(o)); const hasGroup = os.some((o: any) => o.grp); const stickies = os.length === 1 && os[0].type === 'sticky';
     return [

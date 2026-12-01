@@ -319,6 +319,7 @@ function Canvas({ openCtx }: { openCtx: (x: number, y: number) => void }) {
   const onDbl = (e: React.MouseEvent) => {
     const E = useE.getState(); if (E.laser || !E.canEdit() || E.tool !== 'select') return; const hid = hitObj(e.clientX, e.clientY); const w = E.toWorld(e.clientX, e.clientY);
     if (hid) { const o = E.objects[hid]; if (o.locked || (o.flock && !E.fac())) return; if (o.type === 'file') { const u = safeSrc(o.src); if (u) window.open(u, '_blank', 'noopener'); return; } if (o.type === 'image') { useE.setState({ lightbox: safeSrc(o.src) }); return; } if (TEXTY.has(o.type)) { E.select([hid]); useE.setState({ editing: hid }); } return; }
+    if (E.toolHidden('sticky')) return; // the facilitator hid sticky notes from the toolbar
     const base = defaults('sticky', { color: E.toolOpts.stickyColor, shape: E.toolOpts.stickyShape }); const o = E.mk('sticky', { ...base, x: Math.round(w.x - base.w / 2), y: Math.round(w.y - base.h / 2) }); E.commit([{ op: 'add', obj: o }]); E.select([o.id]); useE.setState({ editing: o.id });
   };
   const onCtx = (e: React.MouseEvent) => { e.preventDefault(); const E = useE.getState(); const hid = hitObj(e.clientX, e.clientY); if (hid && !E.sel.includes(hid)) selectWithGroups([hid]); else if (!hid) E.select([]); useE.setState({ ctxWorld: E.toWorld(e.clientX, e.clientY) }); openCtx(e.clientX, e.clientY); };

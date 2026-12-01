@@ -51,6 +51,8 @@ export const useE = create<any>((set, get) => ({
   canEdit: () => get().role !== 'viewer',
   // locked objects (and facilitator-locked ones for participants) cannot be moved, edited or deleted
   frozen: (o: any) => !!o && (!!o.locked || (!!o.flock && !get().fac())),
+  // a facilitator hid this tool from participants (Customize toolbar): its shortcuts and gestures are off too
+  toolHidden: (id: string) => !get().fac() && (get().state.toolbarHidden || []).includes(id),
   setLaser(on: boolean) {
     const next = !!on; if (next && !get().fac()) return;
     document.body.classList.toggle('laser-on', next);
