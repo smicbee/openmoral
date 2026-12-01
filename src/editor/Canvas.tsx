@@ -52,7 +52,8 @@ function textStyle(o: any, extra: any = {}) { return { fontSize: o.fs, fontWeigh
 
 export function EditArea({ o, field = 'text', style, onDone, placeholder }: any) {
   const ref = useRef<HTMLTextAreaElement>(null); const E = useE.getState();
-  useEffect(() => { const t = ref.current!; t.focus(); t.setSelectionRange(t.value.length, t.value.length); }, []);
+  // titles (e.g. the default “Area”) open fully selected, so typing replaces them; other fields keep the caret at the end
+  useEffect(() => { const t = ref.current!; t.focus(); if (field === 'title') t.select(); else t.setSelectionRange(t.value.length, t.value.length); }, []);
   const [v, setV] = useState(o[field] || ''); const done = useRef(false);
   const finish = (val: string, next?: string) => { if (done.current) return; done.current = true; if (val !== (o[field] || '')) E.commit([{ op: 'set', id: o.id, patch: { [field]: val } }]); useE.setState({ editing: null }); onDone?.(val, next); };
   return <textarea ref={ref} className="edit-ta" value={v} placeholder={placeholder} style={style} spellCheck={false}
