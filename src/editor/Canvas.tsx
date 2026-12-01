@@ -128,14 +128,27 @@ const ConnView = React.memo(ConnViewRaw, (a: any, b: any) => a.o === b.o && a.ed
 /* screen-space overlays: remote cursors, lasers, floating reactions, comment pins. Isolated so that
    high-frequency presence updates do not re-render the objects. */
 const AVA = /^\/api\/avatars\/[\w-]+\.png\?v=[\w-]+$/;
+const LASER_MS = 1100;
+function LaserTrail({ cid, l, toScreen }: any) {
+  const now = Date.now(); const pts = (l.pts || []).filter((p: any) => now - p.t < LASER_MS); if (!pts.length) return null;
+  const color = l.color || '#ff2d55'; const segs: any[] = [];
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i].t - pts[i - 1].t > 180) continue; // a pause or a new stroke must not draw a jump line
+    const a = toScreen(pts[i - 1]), b = toScreen(pts[i]); const op = Math.max(0.05, 1 - (now - pts[i].t) / LASER_MS);
+    segs.push(<line key={'g' + i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={11} strokeLinecap="round" opacity={op * 0.28} />);
+    segs.push(<line key={'s' + i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={4.5} strokeLinecap="round" opacity={op * 0.92} />);
+  }
+  const head = toScreen(pts[pts.length - 1]); const hop = Math.max(0.05, 1 - (now - pts[pts.length - 1].t) / LASER_MS);
+  return <svg className="laser" data-cid={cid}>{segs}<circle cx={head.x} cy={head.y} r={8} fill={color} opacity={hop} /></svg>;
+}
 function Overlay() {
   const S = useE(); const { users, cursors, you, lasers, comments, objects, view } = S; const [, force] = useState(0);
-  useEffect(() => { const t = setInterval(() => force((n) => n + 1), 400); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => force((n) => n + 1), 80); return () => clearInterval(t); }, []);
   const z = view.z; const toScreen = (p: any) => ({ x: p.x * z + view.x, y: p.y * z + view.y });
   const threads = comments.filter((x: any) => !x.parent);
   return <div className="overlay">
       {!(S.hideCursors || (S.state.hideCursors && !S.fac())) && Object.entries(cursors).map(([cid, c]: any) => { const u = users.find((x: any) => x.cid === cid); if (!u || cid === you?.cid || Date.now() - c.t > 20000) return null; const p = toScreen(c); return <div key={cid} className="cursor" data-cid={cid} style={{ transform: `translate(${p.x}px,${p.y}px)` }}><svg width="18" height="22" viewBox="0 0 18 22"><path d="M1 1 L1 17 L5.5 13 L9 21 L12 19.5 L8.5 12 L14 12Z" fill={u.color} stroke="#fff" strokeWidth="1.3" /></svg>{AVA.test(u.avatar || '') && <img className="cur-ava" src={u.avatar} alt="" />}<span style={{ background: u.color }}>{u.name}</span></div>; })}
-      {Object.entries(lasers).map(([cid, l]: any) => { const pts = l.pts.filter((p: any) => Date.now() - p.t < 1500); return pts.length ? <svg key={cid} className="laser"><polyline points={pts.map((p: any) => { const s = toScreen(p); return s.x + ',' + s.y; }).join(' ')} fill="none" stroke={l.color || '#ff2d55'} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" opacity=".7" /><circle cx={toScreen(pts[pts.length - 1]).x} cy={toScreen(pts[pts.length - 1]).y} r="9" fill={l.color || '#ff2d55'} /></svg> : null; })}
+      {Object.entries(lasers).map(([cid, l]: any) => <LaserTrail key={cid} cid={cid} l={l} toScreen={toScreen} />)}
       {S.reactions.filter((r: any) => Date.now() - r.t < 3500).map((r: any) => { const p = toScreen(r); return <div key={r.id} className="float-react" style={{ left: p.x, top: p.y }}>{r.emoji}<small>{r.from}</small></div>; })}
       {threads.filter((c: any) => !c.resolved || S.panel === 'comments').map((c: any) => { let pos = { x: c.x, y: c.y }; if (c.objId && objects[c.objId]) pos = { x: objects[c.objId].x + objects[c.objId].w, y: objects[c.objId].y }; const p = toScreen(pos); return <button key={c.id} className={'pin' + (c.resolved ? ' resolved' : '')} style={{ left: p.x, top: p.y }} title={c.userName + ': ' + c.text} onPointerDown={(e) => e.stopPropagation()} onClick={() => useE.setState({ openComment: c.id })}>{threads.indexOf(c) + 1}</button>; })}
     </div>;
@@ -186,6 +199,7 @@ function Canvas({ openCtx }: { openCtx: (x: number, y: number) => void }) {
     const w = E.toWorld(e.clientX, e.clientY); const tgt = e.target as HTMLElement;
     el.setPointerCapture(e.pointerId);
     if (e.button === 1 || space.current || E.tool === 'hand') { drag.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, v0: { ...E.view } }; return; }
+    if (E.laser) { E.laserAt(w.x, w.y); drag.current = { kind: 'laser' }; return; }
     if (E.presenting) return;
     const handle = tgt.closest('[data-handle]') as HTMLElement | null;
     if (handle && E.canEdit()) {
@@ -226,7 +240,9 @@ function Canvas({ openCtx }: { openCtx: (x: number, y: number) => void }) {
     if (ptrs.current.has(e.pointerId)) ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     const w = E.toWorld(e.clientX, e.clientY);
     // cursor broadcast
-    const now = Date.now(); if (now - ((onMove as any)._t || 0) > 60) { (onMove as any)._t = now; E.send({ t: 'cursor', x: Math.round(w.x), y: Math.round(w.y) }); if (E.fac() && (document.body as any)._laser) E.send({ t: 'fx', kind: 'laser', x: Math.round(w.x), y: Math.round(w.y) }); }
+    const now = Date.now(); if (now - ((onMove as any)._t || 0) > 60) { (onMove as any)._t = now; E.send({ t: 'cursor', x: Math.round(w.x), y: Math.round(w.y) }); }
+    if (E.laser) E.laserAt(w.x, w.y);
+    if (d?.kind === 'laser') return;
     if (!d) return;
     if (d.kind === 'pinch') { if (ptrs.current.size < 2) return; const [a, b] = [...ptrs.current.values()]; const dist = Math.hypot(a.x - b.x, a.y - b.y); const f = dist / d.d0; const z = Math.min(4, Math.max(0.03, d.v0.z * f)); const r = vp.current!.getBoundingClientRect(); const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top; const c0 = { x: d.c0.x - r.left, y: d.c0.y - r.top }; useE.setState({ view: { z, x: cx - ((c0.x - d.v0.x) / d.v0.z) * z, y: cy - ((c0.y - d.v0.y) / d.v0.z) * z } }); return; }
     if (d.kind === 'pan') { if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 3) d.moved = true; useE.setState({ view: { ...d.v0, x: d.v0.x + e.clientX - d.sx, y: d.v0.y + e.clientY - d.sy }, following: null }); return; }
@@ -276,6 +292,7 @@ function Canvas({ openCtx }: { openCtx: (x: number, y: number) => void }) {
   const onUp = (e: React.PointerEvent) => {
     const E = useE.getState(); const d = drag.current; ptrs.current.delete(e.pointerId); try { vp.current!.releasePointerCapture(e.pointerId); } catch {}
     if (d?.kind === 'pinch') { if (ptrs.current.size < 2) drag.current = null; return; }
+    if (d?.kind === 'laser') { drag.current = null; if (E.laser) { const w = E.toWorld(e.clientX, e.clientY); E.laserAt(w.x, w.y); } return; }
     drag.current = null; setMarquee(null); setGuides([]); setHoverId(null);
     if (!d) return; const w = E.toWorld(e.clientX, e.clientY);
     if (d.kind === 'move' && d.started && d.mv) { const extraSnap: any = {}; snapIntoGrids(d.mv.filter((i: string) => !NOSNAP.has(E.objects[i]?.type))); Object.assign(d.snap, extraSnap); }
@@ -300,7 +317,7 @@ function Canvas({ openCtx }: { openCtx: (x: number, y: number) => void }) {
     if (d.kind === 'move' && !d.started && !(e.shiftKey)) { /* click selects only that group */ if (E.sel.length > 1 && !d.alt) { const g = E.groupOf(d.hid); if (E.sel.length > g.length) E.select(g); } }
   };
   const onDbl = (e: React.MouseEvent) => {
-    const E = useE.getState(); if (!E.canEdit() || E.tool !== 'select') return; const hid = hitObj(e.clientX, e.clientY); const w = E.toWorld(e.clientX, e.clientY);
+    const E = useE.getState(); if (E.laser || !E.canEdit() || E.tool !== 'select') return; const hid = hitObj(e.clientX, e.clientY); const w = E.toWorld(e.clientX, e.clientY);
     if (hid) { const o = E.objects[hid]; if (o.locked || (o.flock && !E.fac())) return; if (o.type === 'file') { const u = safeSrc(o.src); if (u) window.open(u, '_blank', 'noopener'); return; } if (o.type === 'image') { useE.setState({ lightbox: safeSrc(o.src) }); return; } if (TEXTY.has(o.type)) { E.select([hid]); useE.setState({ editing: hid }); } return; }
     const base = defaults('sticky', { color: E.toolOpts.stickyColor, shape: E.toolOpts.stickyShape }); const o = E.mk('sticky', { ...base, x: Math.round(w.x - base.w / 2), y: Math.round(w.y - base.h / 2) }); E.commit([{ op: 'add', obj: o }]); E.select([o.id]); useE.setState({ editing: o.id });
   };

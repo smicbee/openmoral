@@ -31,6 +31,6 @@ ADMIN_FILE=/tmp/admin.txt AI_BASE_URL=http://<host>:11434/v1 AI_MODEL=<model> AI
 ```
 Without a model at hand, start `node scripts/ai-mock.mjs openai 3078` and use `AI_BASE_URL=http://127.0.0.1:3078/v1 AI_MODEL=mock-model`.
 
-Further probes: `e2e-edit`, `e2e-misc`, `e2e-extended2` (needs `ADMIN2_FILE` for an admin-UI test), `audit-crawl`, `perf`, `load-ws`.
+Further probes: `e2e-edit`, `e2e-misc`, `e2e-extended2` (needs `ADMIN2_FILE` for an admin-UI test), `e2e-laser` (two clients: menu, hold-H, mobile touch, fade, no object edits), `audit-crawl`, `perf`, `load-ws`.
 
 Environment variables: `BASE` (instance URL), `ADMIN_FILE` (credentials file), `SHOTS`/`OUT` (screenshot directory, default `artifacts/`), `PW_CHROME`.

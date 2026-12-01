@@ -51,7 +51,10 @@ const fac = async (item) => { await a.click('button:has-text("Facilitate")'); aw
 await fac('Summon participants'); await b.waitForSelector('.banner:has-text("summoned")', { timeout: 5000 }); ok(true, 'FX: summon shows banner on B');
 await fac('Celebrate'); await b.waitForSelector('.toast:has-text("celebrating")', { timeout: 5000 }); ok(true, 'FX: celebrate reaches B');
 await b.click('.react-bar button >> nth=0'); await a.waitForSelector('.float-react', { timeout: 5000 }); ok(true, 'FX: reaction from B floats on A');
-await a.mouse.move(400, 300); await a.keyboard.down('h'); await a.mouse.move(450, 330, { steps: 5 }); await a.mouse.move(520, 360, { steps: 5 }); await b.waitForSelector('svg.laser', { timeout: 5000 }); await a.keyboard.up('h'); ok(true, 'FX: laser pointer trail visible on B');
+await a.mouse.move(400, 300); await a.keyboard.down('h'); await a.mouse.move(450, 330, { steps: 5 }); await a.mouse.move(520, 360, { steps: 5 }); await b.waitForSelector('svg.laser', { timeout: 5000 });
+const laserAB = await Promise.all([a.locator('svg.laser circle').count(), b.evaluate(() => { const c = document.querySelector('svg.laser circle'); return c ? { cx: +c.getAttribute('cx'), cy: +c.getAttribute('cy') } : null; })]);
+ok(laserAB[0] > 0 && !!laserAB[1] && Number.isFinite(laserAB[1].cx), 'FX: laser pointer trail visible on A and B (' + (laserAB[1] ? Math.round(laserAB[1].cx) + ',' + Math.round(laserAB[1].cy) : 'none') + ')');
+await a.keyboard.up('h'); await a.waitForTimeout(150); ok(await b.locator('svg.laser').count() > 0, 'FX: laser trail fades after release');
 await b.click('button[aria-label="Facilitate"]', { timeout: 1500 }).catch(() => {}); ok((await b.locator('button:has-text("Facilitate")').count()) === 0, 'member B has no Facilitate menu');
 // private mode: A adds while private -> B must not see; after end B sees
 await a.keyboard.press('Escape'); await a.mouse.click(1250, 150); await fac('Private mode'); await b.waitForSelector('.pill.private'); const nB = await b.locator('.t-sticky').count();

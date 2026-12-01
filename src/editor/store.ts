@@ -7,6 +7,17 @@ import { mmSubtree } from './mindmap';
 export type Obj = any;
 const clone = (o: any) => JSON.parse(JSON.stringify(o));
 let ws: WebSocket | null = null, reconnectT: any = null, outQ: any[] = [], liveBuf: Record<string, any> = {}, liveT: any = null, muralId = '', opN = 0, retries = 0;
+let laserSent = 0, laserFlush: any = null, laserPending: { x: number; y: number } | null = null;
+const LASER_MS = 1100;
+// Local and remote laser points share one trail. laser-end must not delete it: the stroke fades by age.
+function addLaser(set: any, get: any, cid: string, x: number, y: number, color?: string) {
+  if (!cid) return;
+  const now = Date.now(); const l = get().lasers; const cur = l[cid] || { pts: [], color };
+  const last = cur.pts[cur.pts.length - 1];
+  if (last && now - last.t < 12 && Math.hypot(last.x - x, last.y - y) < 1) return;
+  const pts = [...cur.pts, { x, y, t: now }].filter((p) => now - p.t < LASER_MS).slice(-80);
+  set({ lasers: { ...l, [cid]: { color: color || cur.color, pts } } });
+}
 // ops sent but not yet acknowledged by the server; re-sent after a reconnect so nothing is lost on a flaky network
 let pending: { n: number; ops: any[] }[] = [];
 // fields of our own not-yet-acknowledged (or still buffered) changes, per object id; '*' = whole object (add/del)
@@ -35,9 +46,24 @@ export const useE = create<any>((set, get) => ({
   status: 'connecting', you: null, role: 'viewer', title: '', objects: {} as Record<string, Obj>, comments: [], sessions: [], state: { outline: [] }, timer: null, timerSkew: 0, users: [], cursors: {} as any, views: {} as any,
   sel: [] as string[], tool: 'select', toolOpts: { stickyColor: 'yellow', stickyShape: 'square', textKind: 'textbox', shape: 'rect', draw: { mode: 'pen', color: '#20233a', width: 4 }, connector: 'straight', icon: 'star' }, editing: null as string | null,
   view: { x: 0, y: 0, z: 1 }, undoS: [] as any[], redoS: [], following: null as string | null, control: false, hideCursors: false, scrollMode: localStorage.getItem('nm_scroll') || 'zoom',
-  fxCelebrate: 0, lasers: {} as any, reactions: [] as any[], banner: null as any, toast: null as any, votingUi: null as any, commentDraft: null as any, openComment: null as string | null, panel: null as string | null, flash: [] as string[], findQ: '', clipboard: [] as any[], snap: true, gridSnap: localStorage.getItem('nm_grid') === '1', presenting: false, presentIdx: 0, denied: null as any,
+  fxCelebrate: 0, laser: false, lasers: {} as any, reactions: [] as any[], banner: null as any, toast: null as any, votingUi: null as any, commentDraft: null as any, openComment: null as string | null, panel: null as string | null, flash: [] as string[], findQ: '', clipboard: [] as any[], snap: true, gridSnap: localStorage.getItem('nm_grid') === '1', presenting: false, presentIdx: 0, denied: null as any,
   fac: () => ['facilitator', 'owner'].includes(get().role),
   canEdit: () => get().role !== 'viewer',
+  setLaser(on: boolean) {
+    const next = !!on; if (next && !get().fac()) return;
+    document.body.classList.toggle('laser-on', next);
+    if (next === !!get().laser) return;
+    if (!next) { clearTimeout(laserFlush); laserFlush = null; laserPending = null; }
+    set({ laser: next, ...(next ? { sel: [] } : {}) });
+    if (!next) get().send({ t: 'fx', kind: 'laser-end' });
+  },
+  laserAt(x: number, y: number) {
+    const g = get(); if (!g.laser || !g.you) return;
+    addLaser(set, get, g.you.cid, x, y, g.you.color);
+    const emit = (px: number, py: number) => { laserSent = Date.now(); laserPending = null; get().send({ t: 'fx', kind: 'laser', x: Math.round(px), y: Math.round(py) }); };
+    if (Date.now() - laserSent >= 50) emit(x, y);
+    else { laserPending = { x, y }; if (!laserFlush) laserFlush = setTimeout(() => { laserFlush = null; const p = laserPending; if (!get().laser || !p) return; emit(p.x, p.y); }, 55); }
+  },
 
   /* ---- connection ---- */
   connect(id: string, embed = '') {
@@ -93,8 +119,8 @@ export const useE = create<any>((set, get) => ({
       case 'fx': {
         if (m.kind === 'celebrate') set({ fxCelebrate: get().fxCelebrate + 1, toast: { msg: `${m.from} is celebrating! 🎉` } });
         else if (m.kind === 'react') set({ reactions: [...get().reactions, { id: rid(), emoji: m.emoji, x: m.x, y: m.y, from: m.from, t: Date.now() }].slice(-40) });
-        else if (m.kind === 'laser') { const l = get().lasers; const cur = l[m.cid] || { pts: [], color: m.color }; set({ lasers: { ...l, [m.cid]: { color: m.color, pts: [...cur.pts, { x: m.x, y: m.y, t: Date.now() }].slice(-30) } } }); }
-        else if (m.kind === 'laser-end') { const l = { ...get().lasers }; delete l[m.cid]; set({ lasers: l }); }
+        else if (m.kind === 'laser') addLaser(set, get, m.cid, +m.x || 0, +m.y || 0, m.color);
+        else if (m.kind === 'laser-end') { /* points fade out by age; deleting here made the trail vanish */ }
         else if (m.kind === 'summon') { set({ view: m.v, banner: { msg: `${m.from} summoned you`, t: Date.now() }, following: null }); setTimeout(() => get().banner && set({ banner: null }), 4000); }
         else if (m.kind === 'control') { if (m.on) set({ following: m.cid, banner: { msg: `${m.from} is guiding the group (taking control)`, keep: true, cid: m.cid }, control: false }); else { if (get().banner?.keep) set({ banner: null }); if (get().following === m.cid) set({ following: null }); } }
         break; }
