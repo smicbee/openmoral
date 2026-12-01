@@ -1,0 +1,42 @@
+{
+  "name": "openmoral",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node scripts/prune-assets.mjs",
+    "start": "node server/index.js",
+    "test": "node scripts/e2e.mjs",
+    "test:unit": "node scripts/unit-sanitize.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.0",
+    "dompurify": "^3.5.0",
+    "express": "^5.3.0",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^1.84.0",
+    "pptxgenjs": "^4.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ws": "^8.23.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "playwright": "^1.65.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  },
+  "description": "Self-hosted real-time collaborative whiteboard for workshops",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/smicbee/openmoral.git"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "author": "Michael Beetz"
+}

@@ -1,0 +1,14 @@
+services:
+  openmoral:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3041:3041"   # put a TLS reverse proxy in front (see docs/DEPLOYMENT.md)
+    environment:
+      ADMIN_EMAIL: admin@example.com
+      # ADMIN_PASSWORD: change-me      # or read the generated password from /data/admin-credentials.txt
+      PUBLIC_URL: https://moral.example.org
+    volumes:
+      - openmoral-data:/data
+volumes:
+  openmoral-data:

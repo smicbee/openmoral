@@ -1,0 +1,22 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:unit
+      - name: Server starts and answers /api/health
+        run: |
+          DATA_DIR="$RUNNER_TEMP/data" PORT=3055 node --disable-warning=ExperimentalWarning server/index.js &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:3055/api/health && exit 0; sleep 1; done
+          exit 1

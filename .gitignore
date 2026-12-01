@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/
+data-*/
+data-backup-*/
+artifacts/
+analysis/
+*.log
+.env
+*.local
