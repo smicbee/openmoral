@@ -286,7 +286,7 @@ function Canvas({ openCtx }: { openCtx: (x: number, y: number) => void }) {
       E.live(o.id, patch);
     } else {
       const b = d.b0; const nw = Math.max(40, b.w + sx * dx), nh = Math.max(40, b.h + sy * dy); const fx = nw / b.w, fy = nh / b.h; const ox = sx < 0 ? b.x + b.w : b.x, oy = sy < 0 ? b.y + b.h : b.y;
-      for (const id of d.ids) { const o = d.snap[id]; if (o.type === 'connector') { const patch: any = {}; for (const k of ['a', 'b']) if (!o[k].id) patch[k] = { x: ox + (o[k].x - ox) * fx, y: oy + (o[k].y - oy) * fy }; if (Object.keys(patch).length) E.live(id, patch); continue; } E.live(id, { x: Math.round(ox + (o.x - ox) * fx), y: Math.round(oy + (o.y - oy) * fy), w: Math.round(Math.max(10, o.w * fx)), h: Math.round(Math.max(10, o.h * fy)) }); }
+      for (const id of d.ids) { const o = d.snap[id]; if (E.frozen(o)) continue; if (o.type === 'connector') { const patch: any = {}; for (const k of ['a', 'b']) if (!o[k].id) patch[k] = { x: ox + (o[k].x - ox) * fx, y: oy + (o[k].y - oy) * fy }; if (Object.keys(patch).length) E.live(id, patch); continue; } E.live(id, { x: Math.round(ox + (o.x - ox) * fx), y: Math.round(oy + (o.y - oy) * fy), w: Math.round(Math.max(10, o.w * fx)), h: Math.round(Math.max(10, o.h * fy)) }); }
     }
   };
   const onUp = (e: React.PointerEvent) => {

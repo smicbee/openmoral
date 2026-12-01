@@ -500,6 +500,9 @@ function votersLeft(mid, s) {
 }
 function pushVote(mid, s) { const left = votersLeft(mid, s); for (const c of rooms.get(mid) || []) send(c, { t: 'vote', session: { ...sessionOut(s, true, c.user.id), left } }); }
 const ALLOWED = new Set(['sticky', 'text', 'shape', 'connector', 'draw', 'image', 'file', 'icon', 'area', 'table']);
+// a locked object may only be unlocked, restacked, (un)grouped or reacted to – never moved, edited or deleted
+const LOCK_FREE = new Set(['locked', 'z', 'grp', 'reactions']);
+const lockBlocks = (e, op) => !!e.locked && (op.op === 'del' || (op.op === 'set' && !Object.keys(op.patch).every((k) => LOCK_FREE.has(k))));
 const TYPE_OF_VOTE = { sticky: 'sticky', text: 'text', icon: 'icon', file: 'file', shape: 'shape', image: 'image', area: 'area' };
 function applyOps(mid, user, role, ops, from) {
   const fac = RANK[role] >= RANK.facilitator; const st = stateOf(mid); const applied = [];
@@ -516,7 +519,7 @@ function applyOps(mid, user, role, ops, from) {
         echo.push({ op: 'add', obj: o }); // the stored object carries server fields (by, priv, sanitising) the sender does not have yet
       } else if (op.op === 'set' && typeof op.id === 'string' && op.patch && typeof op.patch === 'object') {
         const ex = sel.get(mid, op.id); if (!ex) continue; const e = J(ex.data, {});
-        if (e.flock && !fac) { rejected.add(op.id); continue; } if (e.priv && e.priv !== user.id) continue;
+        if ((e.flock && !fac) || lockBlocks(e, op)) { rejected.add(op.id); continue; } if (e.priv && e.priv !== user.id) continue;
         const p = cleanFields({ ...op.patch }); delete p.id; delete p.type; delete p.priv; delete p.by; if (!fac) delete p.flock;
         if (JSON.stringify(p).length > 400000) continue;
         const o = { ...e, ...p }; for (const k of Object.keys(o)) if (o[k] === null && k !== 'priv') delete o[k];
@@ -524,7 +527,7 @@ function applyOps(mid, user, role, ops, from) {
         if (JSON.stringify(p) !== JSON.stringify(op.patch)) echo.push({ op: 'add', obj: o }); // sanitiser changed the patch
       } else if (op.op === 'del' && typeof op.id === 'string') {
         const ex = sel.get(mid, op.id); if (!ex) continue; const e = J(ex.data, {});
-        if (e.flock && !fac) { rejected.add(op.id); continue; } if (e.priv && e.priv !== user.id) continue;
+        if ((e.flock && !fac) || lockBlocks(e, op)) { rejected.add(op.id); continue; } if (e.priv && e.priv !== user.id) continue;
         del.run(mid, op.id); applied.push({ op: 'del', id: op.id }); deleted.push(e);
       }
     }

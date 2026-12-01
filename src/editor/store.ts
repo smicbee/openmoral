@@ -49,6 +49,8 @@ export const useE = create<any>((set, get) => ({
   fxCelebrate: 0, laser: false, lasers: {} as any, reactions: [] as any[], banner: null as any, toast: null as any, votingUi: null as any, commentDraft: null as any, openComment: null as string | null, panel: null as string | null, flash: [] as string[], findQ: '', clipboard: [] as any[], snap: true, gridSnap: localStorage.getItem('nm_grid') === '1', presenting: false, presentIdx: 0, denied: null as any,
   fac: () => ['facilitator', 'owner'].includes(get().role),
   canEdit: () => get().role !== 'viewer',
+  // locked objects (and facilitator-locked ones for participants) cannot be moved, edited or deleted
+  frozen: (o: any) => !!o && (!!o.locked || (!!o.flock && !get().fac())),
   setLaser(on: boolean) {
     const next = !!on; if (next && !get().fac()) return;
     document.body.classList.toggle('laser-on', next);
@@ -124,7 +126,7 @@ export const useE = create<any>((set, get) => ({
         else if (m.kind === 'summon') { set({ view: m.v, banner: { msg: `${m.from} summoned you`, t: Date.now() }, following: null }); setTimeout(() => get().banner && set({ banner: null }), 4000); }
         else if (m.kind === 'control') { if (m.on) set({ following: m.cid, banner: { msg: `${m.from} is guiding the group (taking control)`, keep: true, cid: m.cid }, control: false }); else { if (get().banner?.keep) set({ banner: null }); if (get().following === m.cid) set({ following: null }); } }
         break; }
-      case 'denied': set({ toast: { msg: m.reason === 'view-only' ? 'You have view-only access.' : m.reason === 'locked' ? 'Some objects are locked by a facilitator.' : m.reason, kind: 'err' } }); break;
+      case 'denied': set({ toast: { msg: m.reason === 'view-only' ? 'You have view-only access.' : m.reason === 'locked' ? 'Some objects are locked.' : m.reason, kind: 'err' } }); break;
       case 'error': set({ toast: { msg: m.error, kind: 'err' } }); break;
       case 'throttled': // server-side rate limit: slow down; dropped edits are re-sent later (ops are idempotent)
         if (m.kind === 'ops') { set({ toast: { msg: 'You are making changes very fast – syncing them a little slower.', kind: 'info', t: Date.now() } }); if (m.dropped) setTimeout(() => { const q = pending; pending = []; for (const x of q) get().send({ t: 'ops', ops: x.ops }); }, 2000); }
@@ -191,7 +193,14 @@ export const useE = create<any>((set, get) => ({
     const out = list.map((o) => { const n = clone(o); n.id = map[o.id]; n.z = z++; delete n.priv; delete n.flock; if (n.type === 'connector') { for (const k of ['a', 'b']) { if (n[k].id && map[n[k].id]) n[k].id = map[n[k].id]; else if (n[k].id) { n[k] = { x: 0, y: 0 }; } else { n[k].x += dx; n[k].y += dy; } } } else { n.x += dx; n.y += dy; } if (n.grp) n.grp = gmap[n.grp] || (gmap[n.grp] = rid()); return n; });
     get().commit(out.map((obj) => ({ op: 'add', obj }))); set({ sel: out.map((o) => o.id) }); return out;
   },
-  deleteSel() { const { sel, objects } = get(); const ids = new Set<string>(); sel.forEach((i: string) => get().groupOf(i).forEach((g) => ids.add(g))); mmSubtree([...ids], objects).forEach((i) => ids.add(i)); for (const c of Object.values(objects) as any[]) if (c.mm === 'edge' && ((c.a.id && ids.has(c.a.id)) || (c.b.id && ids.has(c.b.id)))) ids.add(c.id); const ops: any[] = []; for (const id of ids) { const o = objects[id]; if (!o || (o.locked && false)) continue; ops.push({ op: 'del', id }); } for (const c of Object.values(objects) as any[]) if (c.type === 'connector' && !ids.has(c.id) && ((c.a.id && ids.has(c.a.id)) || (c.b.id && ids.has(c.b.id)))) { const patch: any = {}; if (c.a.id && ids.has(c.a.id)) { const g = (await_geom(c.a.id, objects)); patch.a = g; } if (c.b.id && ids.has(c.b.id)) patch.b = await_geom(c.b.id, objects); ops.unshift({ op: 'set', id: c.id, patch }); } get().commit(ops); set({ sel: [] }); },
+  deleteSel() {
+    const { sel, objects } = get(); const ids = new Set<string>(); sel.forEach((i: string) => get().groupOf(i).forEach((g) => ids.add(g))); mmSubtree([...ids], objects).forEach((i) => ids.add(i));
+    for (const c of Object.values(objects) as any[]) if (c.mm === 'edge' && ((c.a.id && ids.has(c.a.id)) || (c.b.id && ids.has(c.b.id)))) ids.add(c.id);
+    const kept = [...ids].filter((id) => get().frozen(objects[id])); kept.forEach((id) => ids.delete(id)); // locked objects stay
+    const ops: any[] = []; for (const id of ids) if (objects[id]) ops.push({ op: 'del', id });
+    for (const c of Object.values(objects) as any[]) if (c.type === 'connector' && !ids.has(c.id) && !get().frozen(c) && ((c.a.id && ids.has(c.a.id)) || (c.b.id && ids.has(c.b.id)))) { const patch: any = {}; if (c.a.id && ids.has(c.a.id)) patch.a = await_geom(c.a.id, objects); if (c.b.id && ids.has(c.b.id)) patch.b = await_geom(c.b.id, objects); ops.unshift({ op: 'set', id: c.id, patch }); }
+    get().commit(ops); set({ sel: kept }); if (kept.length) get().toastMsg('Locked objects cannot be deleted. Unlock them first.', 'err');
+  },
 }));
 // Subscribe to the store without the high-frequency presence fields (remote cursors, lasers, reactions,
 // remote viewports). Components using this hook do not re-render when someone else moves the mouse.
