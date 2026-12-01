@@ -71,7 +71,9 @@ function drawRich(g: any, o: any, x: number, y: number, w: number, h: number, fs
 }
 
 function loadImg(src: string): Promise<HTMLImageElement | null> { return new Promise((res) => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
-async function iconImg(o: any) { await loadAllIcons(); const C: any = iconComponent(o.name); if (!C) return null; const svg = renderToStaticMarkup(React.createElement(C, { size: 128, color: o.color, strokeWidth: 1.6 })); return loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'))); }
+async function iconImg(o: any) { await loadAllIcons(); const C: any = iconComponent(o.name); if (!C) return null; let svg = renderToStaticMarkup(React.createElement(C, { size: 128, color: o.color, strokeWidth: 1.6 }));
+  if (!/^<svg[^>]*\sxmlns=/.test(svg)) svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'); // Lucide already sets it: a duplicate attribute makes the SVG invalid and the icon vanished from every export
+  return loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)); }
 
 async function drawBoard(g: any, objs: any[], all: Record<string, any>) {
   const sorted = objs.slice().sort((a, b) => (a.z || 0) - (b.z || 0)); g.textBaseline = 'top';
